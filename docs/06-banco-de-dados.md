@@ -310,10 +310,25 @@ seção 11.4).
 | `until` | string ou null | último mês em que a compra parcelada ainda aparece nas faturas (`YYYY-MM`); depois dele a chave deixa de bloquear. `null` na compra à vista |
 | `createdAt` | number | ms |
 
-O registro não se apaga: excluir o lançamento no histórico não faz a compra
-voltar na próxima importação, porque ela já foi revisada. A gravação usa `set`
-(o mesmo id volta a ser gravado quando uma parcelada idêntica entra depois do
-fim da anterior).
+O registro de compra importada (`expense` e `fixed`) só esconde a compra
+enquanto o que ela criou ainda existe: o lançamento `months/{ym}/expenses/{refId}`
+ou o gasto fixo `fixedExpenses/{refId}` ativo. Excluir o lançamento no
+histórico, limpar os gastos variáveis do mês (Gerenciar) ou remover o gasto
+fixo faz a compra voltar como nova na próxima importação, que então
+sobrescreve o registro. Quem confere é o `prepareImport` (ver
+[11-importacao-e-ia.md](11-importacao-e-ia.md), seção 11.4); quando a leitura
+não passa pelo servidor (sem rede), o registro vale como antes, para não
+trazer de volta o que só não estava no cache. O registro de compra importada
+não se apaga: ele guarda o histórico de categorias por estabelecimento.
+
+A compra ignorada (`skipped`) esconde a compra sempre, porque foi o usuário
+que a tirou. Ela é o único registro que pode ser apagado: a limpeza dos
+gastos variáveis do mês apaga as ignoradas à vista (`until == null`) do mês
+(`ym`), para a importação seguinte voltar a mostrar o que tinha sido
+desmarcado (na maioria, cópias dos lançamentos que saíram). A gravação usa
+`set` (o mesmo id volta a ser gravado quando uma parcelada idêntica entra
+depois do fim da anterior, ou quando a compra volta depois de o lançamento
+dela ter sido apagado).
 
 > As coleções `settings` e `importedItems`, o campo `importKey` (em `expenses`
 > e em `fixedExpenses`) e a preferência `addMode` do compartimento precisam
@@ -582,10 +597,14 @@ A análise de IA é lida por id (`aiAnalyses/{ym}`, por `onSnapshot`), e o
 contexto dela por id também: os seis documentos de mês anteriores e a
 subcoleção `expenses` inteira do mês anterior, numa leitura só.
 
-O registro de importação é lido de dois jeitos, os dois com índice de campo
-único: por id em grupos de 30 (`where(documentId(), 'in', ...)`) e os 400 mais
+O registro de importação é lido de três jeitos, todos com índice de campo
+único: por id em grupos de 30 (`where(documentId(), 'in', ...)`), os 400 mais
 recentes por `createdAt` decrescente, para aprender a categoria pelo
-estabelecimento.
+estabelecimento, e os do mês (`where('ym', '==', ym)`) na limpeza dos gastos
+variáveis do mês. Para conferir se a compra registrada ainda existe, o
+`prepareImport` reaproveita as leituras da busca de cópias (o mês em aberto,
+os dois anteriores e o cadastro de gastos fixos) e só lê por id, em grupos de
+30, os lançamentos de meses mais antigos que o registro cita.
 
 As consultas são simples de propósito. As únicas com filtro são as de
 desativação: `removeCategory` (`where('categoryId', '==', id)` mais `limit(1)`

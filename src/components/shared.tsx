@@ -51,6 +51,10 @@ export function ConfirmModal(props: {
   confirmLabel: string;
   cancelLabel?: string;
   busy?: boolean;
+  /** Ação destrutiva: o botão de confirmar sai no vermelho de perigo. */
+  danger?: boolean;
+  /** Mantém o botão de confirmar desligado (ex.: até digitar a palavra pedida). */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -63,7 +67,11 @@ export function ConfirmModal(props: {
           <button className="btn ghost" onClick={props.onCancel} disabled={props.busy}>
             {props.cancelLabel ?? 'Cancelar'}
           </button>
-          <button className="btn primary" onClick={props.onConfirm} disabled={props.busy}>
+          <button
+            className={props.danger ? 'btn danger' : 'btn primary'}
+            onClick={props.onConfirm}
+            disabled={props.busy || props.confirmDisabled}
+          >
             {props.busy ? 'Aguarde…' : props.confirmLabel}
           </button>
         </div>

@@ -154,7 +154,8 @@ texto, e a cor da série vai só na marca ao lado dele.
 | `--danger-deep` | `#c74a2a` | sombra da barra estourada |
 | `--danger-bar` | gradiente terracota | barra acima do ideal |
 | `--danger-line` | `rgba(226,96,63,.5)` | moldura de pendência e de erro |
-| `--danger-tint` | `#150a07` | miolo da caixa de erro |
+| `--danger-tint` | `#150a07` | miolo da caixa de erro e do botão de ação destrutiva |
+| `--danger-glow` | sombra terracota de 16px | brilho do botão de ação destrutiva no hover |
 
 ### Tons da origem do gasto
 
@@ -274,7 +275,7 @@ borda própria. Ver [04-componentes-e-telas.md](04-componentes-e-telas.md).
 | Barra de ação em lote | `.bulk-bar` | |
 | Escolha de ícone | `.icon-option` | `.selected` |
 | Escolha de tom | `.color-swatch` | `.selected` |
-| Botão | `.btn` | `.primary` (ouro preenchido), `.ghost`, `.block`, `.small`, `.icon`, `.icon.danger` |
+| Botão | `.btn` | `.primary` (ouro preenchido), `.ghost`, `.block`, `.small`, `.icon`, `.icon.danger`, `.danger` (ação destrutiva com texto: moldura e texto terracota sobre `--danger-tint`; desligado, fica no estado comum) |
 | Botão de texto discreto | `.mini-btn` | usado em "tornar padrão" |
 | Campo | `.field` | `.plate` (placa de valor), `.inline` (edição em tabela) |
 | Chip de categoria ou de origem | `.chip` | `.selected` (ouro preenchido), `.new` (moldura tracejada); em modal a fileira quebra de linha em vez de rolar. O peso da fonte é o mesmo nos dois estados, senão o chip selecionado fica mais largo e a fileira se mexe a cada toque |
@@ -321,7 +322,7 @@ borda própria. Ver [04-componentes-e-telas.md](04-componentes-e-telas.md).
 | Valor editável | `.money-cell` | `.muted`, `.text-cell` |
 | Status | `.status-frame` mais `.status-select` | classes `.st-*` da tabela abaixo |
 | Caixa de erro | `.form-error` | moldura terracota |
-| Mensagem de sucesso | `.flash` | ouro |
+| Mensagem de sucesso | `.flash` | ouro; `.clear-flash` alinha à esquerda a frase longa do resultado da limpeza do mês |
 | Modal | `.modal-backdrop`, `.modal`, `.modal-body`, `.modal-actions` | `.modal-form` para formulário |
 | Texto de apoio do card | `.card-hint` | |
 | Modo da tela Adicionar | `.subtabs.add-mode` | as mesmas `.subtab` do histórico, coladas no título: "Lançar à mão" à esquerda, "Importar gastos" à direita |
@@ -390,7 +391,10 @@ contando no orçamento.
   `EditableText`), com sublinhado tracejado em ouro sinalizando que dá para
   editar. Salvam no `blur` ou no Enter e cancelam no Escape.
 - **Ação destrutiva sempre passa por `ConfirmModal`**, com o texto explicando a
-  consequência exata.
+  consequência exata. A que apaga muita coisa de uma vez e não tem volta (a
+  limpeza dos gastos variáveis do mês) tem confirmação dupla: o primeiro modal
+  mostra o que sai e o segundo só libera o botão final (`danger`) depois que o
+  usuário digita a palavra pedida (`confirmDisabled`).
 - **Estado ocupado** desabilita o botão e troca o rótulo por gerúndio com
   reticências ("Salvando…", "Entrando…", "Aguarde…").
 - **Ícone sempre acompanha rótulo ou `title`/`aria-label`.** Ícones decorativos
