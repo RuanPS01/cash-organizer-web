@@ -11,7 +11,9 @@
  *
  * A interface é deliberadamente pobre (texto entra, texto sai): nada de JSON
  * mode nem tool use de cada provedor, e é isso que deixa trocar o provedor por
- * configuração.
+ * configuração. A única extensão é a imagem na entrada (`ChatPart`), que os
+ * quatro aceitam, cada um no seu formato: é o que a leitura de gastos por
+ * imagem precisa, e a saída continua sendo texto.
  */
 import { sha256Hex } from '../utils/crypto';
 import type { AiModelEntry, AiProvider } from '../types';
@@ -71,7 +73,37 @@ export const AI_MODEL_CATALOG: Record<AiProvider, AiModelOption[]> = {
   ],
 };
 
-export type ChatMessage = { role: 'user' | 'assistant'; content: string };
+/** Imagem enviada ao modelo: o conteúdo em base64, sem o prefixo `data:`. */
+export interface ChatImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp';
+  data: string;
+}
+
+/**
+ * Pedaço de uma mensagem com imagem. A ordem importa: o texto que antecede a
+ * imagem ("Imagem 3") é o que deixa o modelo dizer de qual imagem veio cada
+ * coisa.
+ */
+export type ChatPart = { type: 'text'; text: string } | ({ type: 'image' } & ChatImage);
+
+export type ChatMessage = { role: 'user' | 'assistant'; content: string | ChatPart[] };
+
+/** O texto da mensagem, sem as imagens. */
+function messageText(content: ChatMessage['content']): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+    .map((p) => p.text)
+    .join('\n\n');
+}
+
+/** As imagens da mensagem, na ordem em que aparecem. */
+function messageImages(content: ChatMessage['content']): ChatImage[] {
+  if (typeof content === 'string') return [];
+  return content
+    .filter((p): p is { type: 'image' } & ChatImage => p.type === 'image')
+    .map(({ mediaType, data }) => ({ mediaType, data }));
+}
 
 // ---------------------------------------------------------------------------
 // Erros
@@ -166,6 +198,7 @@ interface CallInput {
   system: string;
   messages: ChatMessage[];
   maxTokens: number;
+  timeoutMs: number;
 }
 
 async function post(
@@ -180,7 +213,7 @@ async function post(
       method: 'POST',
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(input.timeoutMs),
     });
   } catch (err) {
     const timeout = err instanceof DOMException && err.name === 'TimeoutError';
@@ -215,7 +248,17 @@ async function callClaude(input: CallInput): Promise<string> {
       model: input.model,
       max_tokens: input.maxTokens,
       system: input.system,
-      messages: input.messages,
+      messages: input.messages.map((m) => ({
+        role: m.role,
+        content:
+          typeof m.content === 'string'
+            ? m.content
+            : m.content.map((p) =>
+                p.type === 'text'
+                  ? { type: 'text', text: p.text }
+                  : { type: 'image', source: { type: 'base64', media_type: p.mediaType, data: p.data } },
+              ),
+      })),
     },
   )) as { content?: { type: string; text?: string }[] };
   // Só os blocos de texto: raciocínio não é resposta.
@@ -237,7 +280,20 @@ async function callOpenAi(input: CallInput): Promise<string> {
       // `max_tokens` é recusado com 400 pelos modelos de raciocínio e pela
       // família GPT-5; `max_completion_tokens` vale para todos.
       max_completion_tokens: input.maxTokens,
-      messages: [{ role: 'system', content: input.system }, ...input.messages],
+      messages: [
+        { role: 'system', content: input.system },
+        ...input.messages.map((m) => ({
+          role: m.role,
+          content:
+            typeof m.content === 'string'
+              ? m.content
+              : m.content.map((p) =>
+                  p.type === 'text'
+                    ? { type: 'text', text: p.text }
+                    : { type: 'image_url', image_url: { url: `data:${p.mediaType};base64,${p.data}` } },
+                ),
+        })),
+      ],
     },
   )) as { choices?: { message?: { content?: string | null } }[] };
   const text = json.choices?.[0]?.message?.content ?? '';
@@ -256,7 +312,12 @@ async function callGemini(input: CallInput): Promise<string> {
       systemInstruction: { parts: [{ text: input.system }] },
       contents: input.messages.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
+        parts:
+          typeof m.content === 'string'
+            ? [{ text: m.content }]
+            : m.content.map((p) =>
+                p.type === 'text' ? { text: p.text } : { inlineData: { mimeType: p.mediaType, data: p.data } },
+              ),
       })),
       // Sem teto explícito a resposta para no padrão do modelo, e nos modelos
       // que pensam o raciocínio também gasta deste teto.
@@ -276,10 +337,21 @@ async function callGemini(input: CallInput): Promise<string> {
 
 async function callOllama(input: CallInput): Promise<string> {
   const base = (input.baseUrl || DEFAULT_OLLAMA_URL).replace(/\/+$/, '');
+  // O Ollama não intercala texto e imagem: a mensagem leva o texto inteiro e
+  // a lista de imagens à parte, na mesma ordem dos rótulos "Imagem N" do texto.
+  // Só modelo com visão (llama3.2-vision, gemma3, qwen2.5vl) lê as imagens.
   const json = (await post(input, `${base}/api/chat`, {}, {
     model: input.model,
     stream: false,
-    messages: [{ role: 'system', content: input.system }, ...input.messages],
+    messages: [
+      { role: 'system', content: input.system },
+      ...input.messages.map((m) => {
+        const images = messageImages(m.content).map((img) => img.data);
+        return images.length > 0
+          ? { role: m.role, content: messageText(m.content), images }
+          : { role: m.role, content: messageText(m.content) };
+      }),
+    ],
   })) as { message?: { content?: string }; error?: string };
   if (json.error) throw new AiProviderError(json.error, 'ollama', input.model, 'other', 200);
   const text = json.message?.content ?? '';
@@ -390,6 +462,11 @@ export async function runCompletion(opts: {
   system: string;
   messages: ChatMessage[];
   maxTokens?: number;
+  /**
+   * Prazo de cada chamada; padrão `CALL_TIMEOUT_MS`. A leitura de imagens
+   * pede mais: o modelo lê várias imagens e escreve uma lista longa.
+   */
+  timeoutMs?: number;
 }): Promise<CompletionResult> {
   const resolved = resolveAiChain(opts.chain);
   if (resolved.length === 0) {
@@ -409,6 +486,7 @@ export async function runCompletion(opts: {
         system: opts.system,
         messages: opts.messages,
         maxTokens: opts.maxTokens ?? 4000,
+        timeoutMs: opts.timeoutMs ?? CALL_TIMEOUT_MS,
       });
       quarantine.delete(id);
       return { text, provider: entry.provider, model: entry.model };

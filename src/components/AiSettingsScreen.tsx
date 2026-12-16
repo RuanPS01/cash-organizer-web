@@ -167,37 +167,71 @@ export function AiSettingsScreen(props: { compartmentId: string; onBack: () => v
       )}
 
       {tab === 'instructions' && (
-        <section className="card">
-          <h3>Instruções para organizar a fatura</h3>
-          <p className="card-hint">
-            Regras suas que a IA segue ao escolher a categoria e escrever a descrição de cada
-            compra, uma por linha (ex.: "Uber e 99 vão em Transporte"). A IA também olha o que
-            você já importou, então não precisa repetir o que o histórico já mostra.
-          </p>
-          <span className="field">
-            <textarea
-              className="ai-instructions"
-              rows={8}
-              maxLength={4000}
-              value={instructions.categorize}
-              onChange={(e) => {
-                setInstructions({ categorize: e.target.value });
+        <>
+          <section className="card">
+            <h3>Instruções para organizar os gastos</h3>
+            <p className="card-hint">
+              Regras suas que a IA segue ao escolher a categoria e escrever a descrição de cada
+              compra importada, uma por linha (ex.: "Uber e 99 vão em Transporte"). A IA também olha
+              o que você já importou, então não precisa repetir o que o histórico já mostra.
+            </p>
+            <span className="field">
+              <textarea
+                className="ai-instructions"
+                rows={8}
+                maxLength={4000}
+                value={instructions.categorize}
+                onChange={(e) => {
+                  setInstructions((atual) => ({ ...atual, categorize: e.target.value }));
+                  setDirty(true);
+                  setMessage(null);
+                }}
+              />
+            </span>
+            <button
+              type="button"
+              className="mini-btn ai-restore"
+              onClick={() => {
+                setInstructions((atual) => ({ ...atual, categorize: DEFAULT_AI_INSTRUCTIONS.categorize }));
                 setDirty(true);
-                setMessage(null);
               }}
-            />
-          </span>
-          <button
-            type="button"
-            className="mini-btn ai-restore"
-            onClick={() => {
-              setInstructions(DEFAULT_AI_INSTRUCTIONS);
-              setDirty(true);
-            }}
-          >
-            Restaurar padrão sugerido
-          </button>
-        </section>
+            >
+              Restaurar padrão sugerido
+            </button>
+          </section>
+
+          <section className="card">
+            <h3>Instruções para a análise do mês</h3>
+            <p className="card-hint">
+              O que a IA deve levar em conta ao analisar o mês na aba Estatísticas, uma por linha:
+              seus objetivos (ex.: "quero quitar o cartão até junho"), o que para você é necessidade
+              e o que é desejo, ou o tom que prefere.
+            </p>
+            <span className="field">
+              <textarea
+                className="ai-instructions"
+                rows={6}
+                maxLength={4000}
+                value={instructions.analysis}
+                onChange={(e) => {
+                  setInstructions((atual) => ({ ...atual, analysis: e.target.value }));
+                  setDirty(true);
+                  setMessage(null);
+                }}
+              />
+            </span>
+            <button
+              type="button"
+              className="mini-btn ai-restore"
+              onClick={() => {
+                setInstructions((atual) => ({ ...atual, analysis: DEFAULT_AI_INSTRUCTIONS.analysis }));
+                setDirty(true);
+              }}
+            >
+              Restaurar padrão sugerido
+            </button>
+          </section>
+        </>
       )}
 
       {message && <p className={message.kind === 'ok' ? 'flash' : 'form-error'}>{message.text}</p>}
@@ -226,7 +260,8 @@ export function AiSettingsScreen(props: { compartmentId: string; onBack: () => v
         >
           <p>
             As chaves e as instruções saem do compartimento, em todos os aparelhos. A importação de
-            fatura continua funcionando, com as sugestões vindo só do histórico.
+            fatura continua funcionando, com as sugestões vindo só do histórico; a leitura de imagens
+            e a análise do mês ficam indisponíveis.
           </p>
         </ConfirmModal>
       )}

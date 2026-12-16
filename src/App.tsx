@@ -3,6 +3,7 @@ import { Banknote, BarChart3, PiggyBank, Plus, Settings, Sparkles } from 'lucide
 import { LoginScreen } from './components/LoginScreen';
 import { AddExpenseScreen } from './components/AddExpenseScreen';
 import { MonthScreen } from './components/MonthScreen';
+import type { StatsTab } from './components/MonthScreen';
 import { ManageScreen } from './components/ManageScreen';
 import { PlanningScreen } from './components/PlanningScreen';
 import { AiSettingsScreen } from './components/AiSettingsScreen';
@@ -28,6 +29,9 @@ function Shell(props: { compartment: Compartment; onLogout: () => void }) {
     setView('ai');
   };
   const [currentMonth, setCurrentMonth] = useState(props.compartment.currentMonth);
+  // Subaba das Estatísticas: guardada aqui para quem sai da aba e volta
+  // encontrar a mesma subaba aberta.
+  const [statsTab, setStatsTab] = useState<StatsTab>('basic');
   const { categories, fixedExpenses, origins, monthlyIncome } = useConfig(props.compartment.id);
   const monthData = useMonthData(props.compartment.id, currentMonth);
   // As preferências do card de estatísticas da aba Adicionar (aba aberta,
@@ -93,6 +97,9 @@ function Shell(props: { compartment: Compartment; onLogout: () => void }) {
             mode="stats"
             origins={origins}
             onCurrentMonthChange={setCurrentMonth}
+            statsTab={statsTab}
+            onStatsTabChange={setStatsTab}
+            onOpenAiSettings={openAiSettings}
           />
         )}
         {view === 'payment' && (

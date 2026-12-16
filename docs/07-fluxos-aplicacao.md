@@ -34,7 +34,7 @@ sessão e cai no login. Enquanto isso, a tela mostra "Abrindo seu compartimento�
 ## 7.3 Adicionar um gasto variável à mão
 
 É o modo padrão da aba Adicionar, na aba da esquerda ("Lançar à mão"); a
-outra aba, à direita, é "Importar fatura" (seção 7.3.1). A escolha do modo
+outra aba, à direita, é "Importar gastos" (seções 7.3.1 e 7.3.1.1). A escolha do modo
 fica guardada no compartimento.
 
 1. A categoria padrão já vem selecionada; o usuário pode trocar no chip ou criar
@@ -90,8 +90,9 @@ reversível, virar não.
 
 ## 7.3.1 Importar a fatura
 
-Na aba da direita da tela Adicionar, "Importar fatura". A fatura entra pelo
-arquivo anexado: não há busca no email.
+Na aba da direita da tela Adicionar, "Importar gastos". A fatura entra pelo
+arquivo anexado: não há busca no email. A mesma aba importa gastos por
+imagem (seção 7.3.1.1).
 
 ```mermaid
 flowchart TD
@@ -135,6 +136,55 @@ flowchart TD
    a próxima parcela de uma compra que já virou gasto fixo nem aparece.
 
 Detalhes técnicos em [11-importacao-e-ia.md](11-importacao-e-ia.md).
+
+## 7.3.1.1 Importar gastos por imagem
+
+Na mesma aba, o anexo aceita imagens: prints da fatura ou do extrato no app do
+banco, comprovantes de Pix, cupons fiscais, recibos, fotos de contas. Quem lê
+é a IA configurada, então sem IA as imagens ficam na bandeja com o atalho
+"configurar IA".
+
+```mermaid
+flowchart TD
+  A["Anexa imagens soltas ou um ZIP de imagens"] --> B["Bandeja: miniaturas, até 20 marcadas"]
+  B --> C{"Passou de 20?"}
+  C -- "sim" --> D["As demais entram desmarcadas, com o aviso do limite"]
+  D --> E["Troca a seleção ou remove as que não quer"]
+  C -- "não" --> F["Ler N imagens com IA"]
+  E --> F
+  F --> G["A IA lê as imagens, de 4 em 4"]
+  G --> H["Repetidas entre imagens: comparação exata e IA"]
+  H --> I["Revisão: a mesma da fatura, com imagem, valor, data e origem editáveis"]
+  I --> J["Importar: as repetidas desmarcadas ficam fora"]
+```
+
+1. **Anexar.** Uma ou várias imagens de uma vez (ou arrastando, no
+   desktop), ou um ZIP com imagens dentro, protegido ou não. Elas vão para a
+   bandeja, que mostra as miniaturas; dá para anexar mais depois, até 100 na
+   lista.
+2. **Escolher.** O envio é de até 20 imagens. As primeiras 20 entram
+   marcadas; as que passam disso entram desmarcadas, e o aviso diz o porquê
+   (no ZIP: "trouxe 25 imagens e o envio é de até 20: as primeiras foram
+   marcadas"). Tocar na imagem marca ou desmarca; com 20 marcadas, as outras
+   ficam travadas até liberar uma vaga. O X remove uma imagem antes do envio, e
+   "Limpar" esvazia a bandeja. O número no canto é a ordem do envio.
+3. **Ler.** "Ler N imagens com IA" mostra o andamento ("Lendo imagens 1 a 4
+   de 12…", "Procurando gastos repetidos…"). A IA lista cada gasto de cada
+   imagem (no cupom e no comprovante, o total pago), deixa fora pagamentos de
+   fatura, estornos e Pix recebidos, e diz a origem quando a imagem deixa
+   claro (o comprovante de Pix, o print de um cartão cadastrado).
+4. **Repetidos.** A mesma compra em duas imagens (prints que se sobrepõem ao
+   rolar a fatura, o mesmo comprovante duas vezes, o cupom e a linha da
+   fatura) fica uma vez só: a da primeira imagem entra, e as outras vão para a
+   seção recolhida "Repetidas entre imagens", desmarcadas, com o "repete ...
+   da imagem N". Dois gastos iguais na mesma imagem são duas compras.
+5. **Revisar.** A revisão é a da fatura (seção 7.3.1), com três diferenças:
+   cada linha diz de que imagem veio, e o valor, a data e a origem são
+   editáveis, porque a IA pode ter lido errado e as imagens podem ser de
+   cartões diferentes. Compra marcada sem valor bloqueia a importação. As
+   cópias do que já está no app e o registro anti-duplicata funcionam igual.
+6. **Importar.** O aviso final conta os variáveis, os fixos parcelados e as
+   repetidas que ficaram fora, e a bandeja esvazia.
 
 ## 7.3.2 Histórico do mês (aba Adicionar)
 
@@ -332,6 +382,10 @@ Parcelas não avançam: mover a referência é uma correção, não uma virada d
 
 ## 7.8 Estatísticas
 
+A aba tem duas subabas no topo, logo abaixo do cabeçalho do mês:
+**Estatísticas básicas** (os blocos abaixo) e **Análise de IA** (seção
+7.8.1). As duas seguem o mês escolhido no cabeçalho, aberto ou fechado.
+
 - **Resumo do mês**: o mês visualizado com gasto, referência, percentual, barra
   e a linha de detalhe com fixos, variáveis e o restante (ou o quanto passou, em
   vermelho). A referência é a renda líquida do mês quando ela está informada, e
@@ -349,6 +403,30 @@ Parcelas não avançam: mover a referência é uma correção, não uma virada d
 - **Semanas**: as quatro semanas do mês visualizado, cada uma com o gasto contra
   o ideal semanal (ideal das variáveis dividido por 4). A semana corrente ganha
   o selo "atual" enquanto o mês está em aberto.
+
+### 7.8.1 Análise de IA
+
+1. **Gerar.** "Gerar análise do mês" manda para a IA os números do mês já
+   calculados pelo app (renda, fixos, variáveis, projeção, categorias contra o
+   ideal e a média, semanas, origens, dias da semana, faixas de valor,
+   estabelecimentos, gastos recorrentes, parcelas e até seis meses fechados
+   anteriores) e os lançamentos do mês. Leva um ou dois minutos.
+2. **Ler.** A análise mostra os quatro indicadores (gasto projetado, taxa de
+   poupança, sobra projetada, parcelas no mês), o resumo com o tom do mês
+   (positivo, neutro, atenção ou alerta), os destaques, de 4 a 7 gráficos
+   escolhidos pela IA (cada um com "Ver tabela"), as recomendações em ordem
+   de importância com a economia mensal estimada e a referência que as
+   sustenta, as previsões, as comparações e as referências usadas.
+3. **Guardar.** A análise fica gravada por mês e abre em qualquer aparelho
+   sem chamar a IA de novo. Quando um lançamento, um fixo, um ideal ou a renda
+   mudam, a tela avisa que os lançamentos mudaram e o botão vira "Atualizar
+   análise"; sem mudança, "Refazer análise" gera outra.
+4. **Sem IA.** A subaba explica o que a análise faz e mostra o atalho
+   "configurar IA". As Estatísticas básicas não dependem da IA.
+
+As instruções da análise (seção 7.10) entram em todas as gerações: é onde o
+usuário diz, por exemplo, que a meta é guardar 20% ou que o carro é
+necessidade. Detalhes em [12-analise-de-ia.md](12-analise-de-ia.md).
 
 ## 7.9 Planejamento
 
@@ -436,13 +514,17 @@ vale para o compartimento inteiro, em qualquer aparelho:
    Reserva do mesmo provedor herda a chave ("Chave já preenchida no modelo
    N"). Quando um modelo bate no limite ou falha, o app tenta o próximo, e o
    que falhou sai da frente por alguns minutos.
-2. **Instruções.** Regras do usuário para a organização da fatura ("Uber vai
-   em Transporte"), com o padrão sugerido para restaurar.
+2. **Instruções.** Dois textos, cada um com o padrão sugerido para
+   restaurar: as regras para organizar os gastos importados ("Uber vai em
+   Transporte") e as regras para a análise do mês ("a meta é guardar 20% da
+   renda", "academia é necessidade").
 3. **Testar e salvar.** "Testar" manda uma pergunta curta e diz qual modelo
    respondeu. A chave é gravada cifrada com a senha do compartimento.
 
-Sem IA configurada a importação funciona do mesmo jeito, com as sugestões
-vindo só do histórico e da categoria do banco.
+Sem IA configurada a importação de fatura funciona do mesmo jeito, com as
+sugestões vindo só do histórico e da categoria do banco. A leitura de imagens e
+a Análise de IA dependem da IA e ficam indisponíveis até ela ser
+configurada.
 
 ## 7.11 Offline e instalação
 

@@ -134,7 +134,7 @@ export function AddExpenseScreen(props: {
   return (
     <div className="screen">
       <header className="screen-header">
-        <h2 className="h2-gold">{mode === 'import' ? 'Importar fatura' : 'Novo gasto'}</h2>
+        <h2 className="h2-gold">{mode === 'import' ? 'Importar gastos' : 'Novo gasto'}</h2>
         <span className="muted">{monthLabel(currentMonth)}</span>
       </header>
 
@@ -158,7 +158,7 @@ export function AddExpenseScreen(props: {
           className={`subtab${mode === 'import' ? ' active' : ''}`}
           onClick={() => props.onPrefsChange({ addMode: 'import' })}
         >
-          <FileUp size={14} aria-hidden /> Importar fatura
+          <FileUp size={14} aria-hidden /> Importar gastos
         </button>
       </div>
 

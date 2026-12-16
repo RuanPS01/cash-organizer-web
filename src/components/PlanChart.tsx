@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { formatBRL, formatBRLCompact } from '../utils/money';
 import { monthLabel, monthShortLabel } from '../utils/dates';
+import { coord, niceStep } from '../utils/chart';
 import type { ProjectionMonth } from '../utils/projection';
 
 // Sistema de coordenadas do SVG. Ele é esticado para a largura e a altura do
@@ -10,19 +11,6 @@ import type { ProjectionMonth } from '../utils/projection';
 // esticado sairia deformado, e em um SVG proporcional sairia minúsculo em 360px.
 const W = 1000;
 const H = 100;
-
-/** Passo "redondo" do eixo (1, 2, 2,5 ou 5 vezes uma potência de 10). */
-function niceStep(raw: number): number {
-  const potencia = 10 ** Math.floor(Math.log10(raw));
-  const f = raw / potencia;
-  const redondo = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
-  return redondo * potencia;
-}
-
-/** Arredonda a coordenada em duas casas, só para o atributo do SVG ficar curto. */
-function coord(v: number): number {
-  return Math.round(v * 100) / 100;
-}
 
 /**
  * Gráfico da projeção mês a mês: o saldo com rendimento em ouro e, quando há

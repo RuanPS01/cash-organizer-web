@@ -1,7 +1,8 @@
 /**
  * IA do compartimento: configuração gravada (fila de modelos com as chaves
- * cifradas e as instruções) e a funcionalidade que usa a IA, que é organizar a
- * fatura importada (categoria e descrição de cada compra).
+ * cifradas e as instruções) e a organização dos gastos importados (categoria
+ * e descrição de cada compra). A leitura de imagens fica em `aiImages.ts` e a
+ * análise do mês em `aiAnalysis.ts`.
  *
  * A camada de provedores (fila, quarentena, adaptadores) fica em
  * `aiProviders.ts`; aqui ficam o prompt, a leitura da resposta e o que vai
@@ -26,13 +27,18 @@ export function aiSettingsRef(compartmentId: string) {
   return doc(db, 'compartments', compartmentId, 'settings', 'ai');
 }
 
-/** Instrução padrão da organização da fatura, oferecida em "Restaurar padrão". */
+/** Instruções padrão de cada uso da IA, oferecidas em "Restaurar padrão". */
 export const DEFAULT_AI_INSTRUCTIONS: AiInstructions = {
   categorize: [
     'Supermercado, mercado, atacadista e padaria do dia a dia vão na categoria de mercado.',
     'Posto de combustível vai na categoria de transporte ou de combustível, se existir.',
     'Streaming, música, armazenamento na nuvem e planos de celular são assinaturas.',
     'Pix no crédito para uma pessoa ou empresa: mantenha o nome de quem recebeu na descrição.',
+  ].join('\n'),
+  analysis: [
+    'Meu objetivo é guardar pelo menos 20% da renda todo mês.',
+    'Mercado, farmácia, contas da casa e transporte para o trabalho são necessidades.',
+    'Restaurante, delivery, lazer e compras por impulso são desejos.',
   ].join('\n'),
 };
 
@@ -78,6 +84,7 @@ export async function openAiSettings(
     chain: chain.length > 0 ? chain : EMPTY_AI_CONFIG.chain,
     instructions: {
       categorize: stored.instructions?.categorize ?? DEFAULT_AI_INSTRUCTIONS.categorize,
+      analysis: stored.instructions?.analysis ?? DEFAULT_AI_INSTRUCTIONS.analysis,
     },
     saved: true,
     locked,
@@ -104,7 +111,10 @@ export async function saveAiSettings(
   );
   await setDoc(aiSettingsRef(compartmentId), {
     chain,
-    instructions: { categorize: config.instructions.categorize.trim().slice(0, 4000) },
+    instructions: {
+      categorize: config.instructions.categorize.trim().slice(0, 4000),
+      analysis: config.instructions.analysis.trim().slice(0, 4000),
+    },
     updatedAt: Date.now(),
   } satisfies StoredAiSettings);
 }
@@ -124,7 +134,7 @@ export async function removeAiSettings(compartmentId: string): Promise<void> {
  * porque embaixo a fila inteira já foi percorrida, e repetir seria pagar a
  * mesma fila de recusas de novo.
  */
-async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+export async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   let last: unknown = null;
   for (let i = 1; i <= attempts; i++) {
     try {
@@ -139,7 +149,7 @@ async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
 }
 
 /** Garante que a operação termina: depois do prazo, rejeita com a explicação. */
-function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+export function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${label} passou do prazo de ${Math.round(ms / 1000)} segundos.`)), ms);

@@ -9,7 +9,9 @@ hash guardado no documento do compartimento.
 
 Fora do Firestore, o navegador fala com um serviço externo, sempre por
 `services/`: os provedores de IA (Claude, OpenAI, Gemini ou Ollama), que
-organizam a fatura importada. Ver [11-importacao-e-ia.md](11-importacao-e-ia.md).
+organizam os gastos importados, leem as imagens de gastos e escrevem a análise
+do mês. Ver [11-importacao-e-ia.md](11-importacao-e-ia.md) e
+[12-analise-de-ia.md](12-analise-de-ia.md).
 
 As regras de segurança e as functions do Firebase vivem em outro repositório,
 `cash-organizer-functions`. Alterações de permissão de leitura e escrita não são
@@ -26,11 +28,15 @@ flowchart TD
   D --> H["ManageScreen"]
   D --> P["PlanningScreen (lista, PlanForm, PlanView)"]
   D --> Q["AiSettingsScreen (botão do topo)"]
-  E --> R["StatementImport e ImportReview"]
+  E --> R["StatementImport, ImageImportTray e ImportReview"]
   E --> I["hooks useMonthData, useConfig e usePlans"]
-  R --> S["services imports, ai, aiProviders"]
+  R --> S["services imports, ai, aiImages, aiProviders"]
   Q --> S
   S --> T[("Provedores de IA")]
+  F --> U["AiAnalysisView e AnalysisChart (subaba Análise de IA)"]
+  U --> V["services insights e aiAnalysis"]
+  V --> S
+  V --> K
   F --> I
   G --> I
   P --> I
@@ -53,14 +59,18 @@ src/
   types.ts                  tipos de domínio e ENTRY_STATUSES
   components/
     LoginScreen.tsx         entrada e criação de compartimento
-    AddExpenseScreen.tsx    tela principal: lançar à mão ou importar fatura
-    StatementImport.tsx     card de importação de fatura (anexo, ZIP, IA)
-    ImportReview.tsx        revisão da fatura importada, uma linha por compra
+    AddExpenseScreen.tsx    tela principal: lançar à mão ou importar gastos
+    StatementImport.tsx     card de importação de gastos (fatura, imagens, ZIP, IA)
+    ImageImportTray.tsx     bandeja das imagens: miniaturas, seleção de até 20, envio
+    ImportReview.tsx        revisão dos gastos importados, uma linha por compra
     AiSettingsScreen.tsx    configurações de IA (botão do topo)
     AiModelChain.tsx        editor da fila de modelos de IA
-    MonthScreen.tsx         mês corrente: pagamento e estatísticas
+    MonthScreen.tsx         mês corrente: pagamento e estatísticas (com as subabas)
     ManageScreen.tsx        renda mensal, cadastro de fixos e categorias
     StatsView.tsx           subtela de estatísticas usada pelo MonthScreen
+    AiAnalysisView.tsx      subaba Análise de IA: indicadores, texto da IA e gráficos
+    AnalysisChart.tsx       desenho dos gráficos da análise (barras, segmentos, colunas, linhas) e tabela
+    analysisSpecs.ts        dados de cada gráfico do catálogo (conta pura, sem JSX)
     AddStatsCard.tsx        card de estatísticas com abas da tela Adicionar
     MonthSummaryCard.tsx    card de resumo do mês (reutilizado)
     ExpenseHistory.tsx      histórico do mês (subabas variáveis e fixos)
@@ -74,7 +84,8 @@ src/
     PlanBadge.tsx           selo do gasto fixo de planejamento nas listas do mês
     shared.tsx              componentes genéricos reutilizáveis
   hooks/
-    useMonthData.ts         useMonthData, useConfig, usePlans e useAiConfig
+    useMonthData.ts         useMonthData, useConfig, usePlans, useAiConfig,
+                            useAiAnalysis e useAnalysisContext
     useKeyboardInset.ts     mede o teclado virtual e publica --keyboard-inset
   services/
     compartments.ts         criar, abrir, buscar, preferências e renda do compartimento
@@ -83,14 +94,19 @@ src/
     expenses.ts             lançamentos, gastos fixos, categorias e linhas do mês
     origins.ts              cadastro de origens e a linha de origem do mês
     plans.ts                planejamentos e o gasto fixo de planejamento
-    imports.ts              rascunho da revisão e gravação da fatura importada
-    ai.ts                   configuração de IA e a organização da fatura
-    aiProviders.ts          provedores de IA, fila de modelos e quarentena
+    imports.ts              rascunho da revisão e gravação dos gastos importados
+    ai.ts                   configuração de IA e a organização dos gastos
+    aiImages.ts             leitura de gastos por imagem e repetidos entre imagens
+    aiProviders.ts          provedores de IA (texto e imagem), fila de modelos e quarentena
+    insights.ts             métricas do mês para a análise (conta pura, sem banco)
+    aiAnalysis.ts           análise de IA do mês: prompt, validação e gravação
   utils/
     crypto.ts               SHA-256 da senha, AES-GCM da sessão e dos segredos
     csv.ts                  leitura de CSV, valor e data de fatura
     statement.ts            formatos de fatura, parcelas e chaves de importação
     zip.ts                  leitor de ZIP, inclusive protegido por senha
+    images.ts               imagens de gastos: limites, ZIP de imagens, redução, base64
+    chart.ts                escala dos eixos dos gráficos (passo redondo e marcas)
     dates.ts                chaves de mês e dia, semana do mês, rótulos pt-BR
     money.ts                formatBRL, formatBRLCompact e digitsToCents
     projection.ts           conta da projeção do planejamento (juros, IR, meta)
@@ -122,7 +138,8 @@ Não existe Redux, Zustand, Context nem React Query. O estado vem de três lugar
    `expenses`); `useConfig` assina os cadastros de `fixedExpenses`, `categories`
    e `origins`, mais a renda mensal líquida do documento do compartimento;
    `usePlans` assina os planejamentos, só enquanto a aba Planejamento está
-   aberta. Como
+   aberta; `useAiAnalysis` assina a análise de IA gravada do mês, só enquanto
+   a subaba Análise de IA está aberta. Como
    a escrita vai direto ao
    Firestore, a tela se atualiza sozinha depois de qualquer serviço, sem
    invalidação manual de cache.
@@ -132,7 +149,9 @@ Não existe Redux, Zustand, Context nem React Query. O estado vem de três lugar
    `computeTotals` de [`services/months.ts`](../src/services/months.ts) e
    `projectPlan` de [`utils/projection.ts`](../src/utils/projection.ts). O
    resultado do planejamento nunca é gravado: o plano guarda as entradas da
-   simulação e a tela recalcula.
+   simulação e a tela recalcula. A exceção é a análise de IA, que grava o
+   retrato das métricas (`computeInsights`) junto com o texto da IA, porque o
+   texto fala daqueles números (ver [12-analise-de-ia.md](12-analise-de-ia.md)).
 
 O `App` guarda o `currentMonth` em estado próprio porque o `MonthScreen` pode
 mudá-lo (virar mês ou definir outro mês como aberto) e as demais telas precisam
@@ -166,6 +185,10 @@ olha para os próximos meses e anos. Como não existe rota, também não existe
 deep link nem histórico do navegador entre telas: o botão voltar do celular sai
 do app.
 
+A aba Estatísticas tem duas subabas no topo, Estatísticas básicas e Análise de
+IA. A escolhida fica em `statsTab`, no `Shell`, para sobreviver à troca de aba
+na navbar.
+
 As subpáginas do Planejamento (formulário e visualização) seguem a mesma ideia:
 o `PlanningScreen` guarda a página aberta em estado (`Page`), com o id do plano,
 e o botão de voltar do cabeçalho troca esse estado. Sair da aba volta para a
@@ -193,7 +216,9 @@ lista.
 | Nova formatação de valor ou data | `utils/money.ts` ou `utils/dates.ts` |
 | Novo formato de fatura ou regra de leitura de CSV | `utils/statement.ts` e `utils/csv.ts` |
 | Novo provedor de IA | `services/aiProviders.ts` (ver [11-importacao-e-ia.md](11-importacao-e-ia.md), seção 11.13) |
-| Nova funcionalidade que usa IA | função em `services/ai.ts`, chamando `runCompletion` |
+| Nova funcionalidade que usa IA | função em `services/ai.ts`, ou serviço próprio quando o uso é grande (como `aiImages.ts` e `aiAnalysis.ts`), chamando `runCompletion` |
+| Nova métrica do mês para a análise | `computeInsights` em `services/insights.ts` (conta pura) |
+| Novo gráfico da Análise de IA | `CHART_KINDS` em `services/aiAnalysis.ts` e `buildSpec` em `components/analysisSpecs.ts` (ver [12-analise-de-ia.md](12-analise-de-ia.md)) |
 | Novo campo persistido | tipo em `types.ts` mais escrita no serviço mais documentação em `06-banco-de-dados.md` |
 | Novo controle visual usado em duas telas ou mais | `components/shared.tsx` |
 | Nova tela | `components/NomeScreen.tsx` mais entrada em `View` e na navbar do `App.tsx` |

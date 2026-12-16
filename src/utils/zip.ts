@@ -76,6 +76,16 @@ export function isZip(bytes: Uint8Array): boolean {
   return bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
 }
 
+/**
+ * Nomes dos arquivos do ZIP, sem abrir nenhum: decide se o ZIP é de fatura
+ * (CSV) ou de imagens antes de pedir a senha ou descompactar.
+ */
+export function listZipNames(bytes: Uint8Array): string[] {
+  return readDirectory(bytes)
+    .map((e) => e.name)
+    .filter((name) => !name.endsWith('/'));
+}
+
 /** Algum arquivo do ZIP está cifrado? Serve para pedir a senha antes de abrir. */
 export function zipNeedsPassword(bytes: Uint8Array): boolean {
   return readDirectory(bytes).some((e) => (e.flags & 1) === 1);

@@ -70,20 +70,34 @@ export interface DraftRow {
   newCategory: string | null;
   source: SuggestionSource;
   /**
+   * Origem própria da compra, que vence a origem escolhida no card. Só a
+   * leitura por imagem preenche: as imagens podem vir de lugares diferentes
+   * (o comprovante de Pix e o print do cartão), e a IA sugere a origem de
+   * cada uma. `null` usa a origem do card, que é o caso da fatura em CSV.
+   */
+  originId: string | null;
+  /**
    * O que já está no app e parece ser esta mesma compra (mesma data e mesmo
-   * valor; na parcelada, mesmo valor e mesmo total de parcelas). A linha vem
-   * desmarcada e na seção de cópias da revisão. `null` na compra nova.
+   * valor; na parcelada, mesmo valor e mesmo total de parcelas), ou, na
+   * leitura por imagem, a mesma compra lida em outra imagem. A linha vem
+   * desmarcada e na seção recolhida da revisão. `null` na compra nova.
    */
   copyOf: CopyMatch | null;
 }
 
-/** O lançamento ou gasto fixo já existente com que a compra se parece. */
+/**
+ * O que já existe e parece ser a mesma compra: um lançamento ou gasto fixo do
+ * app (`expense` e `fixed`), ou a mesma compra lida em outra imagem do mesmo
+ * envio (`image`).
+ */
 export interface CopyMatch {
-  kind: 'expense' | 'fixed';
-  /** Descrição do lançamento ou nome do gasto fixo. */
+  kind: 'expense' | 'fixed' | 'image';
+  /** Descrição do lançamento, nome do gasto fixo ou título da compra que fica. */
   description: string;
   /** Data do lançamento (`YYYY-MM-DD`); `null` no gasto fixo. */
   date: string | null;
+  /** Número da imagem da compra que fica, só no `image`. */
+  image?: number | null;
 }
 
 export interface ImportDraft {
@@ -94,7 +108,7 @@ export interface ImportDraft {
   alreadyImported: number;
   /** Pagamentos, estornos e créditos da fatura, que não são gasto. */
   credits: number;
-  /** Linhas sem data ou valor legível. */
+  /** Linhas sem data ou valor legível (na leitura por imagem, imagens sem gasto legível). */
   invalid: number;
   /** Exemplos do histórico para a IA ("descrição", "categoria"). */
   examples: { description: string; category: string }[];
@@ -279,7 +293,18 @@ export async function prepareImport(
   currentMonth: string,
   fileName: string,
   statement: ParsedStatement,
-  ctx: { categories: Category[]; monthExpenses: VariableExpense[] },
+  ctx: {
+    categories: Category[];
+    monthExpenses: VariableExpense[];
+    /**
+     * Leitura por imagem: compra repetida de outra imagem (índice do item
+     * para a compra que fica). Entra desmarcada e não disputa com a original
+     * o lançamento do app de que ela seria cópia.
+     */
+    repeats?: Map<number, CopyMatch>;
+    /** Leitura por imagem: origem sugerida pela IA (índice do item para o id da origem). */
+    originHints?: Map<number, string>;
+  },
 ): Promise<ImportDraft> {
   const occ = occurrences(statement.items);
   const keys = statement.items.map((item, i) =>
@@ -326,8 +351,9 @@ export async function prepareImport(
       }
     }
     const fromBank = fromHistory ? null : matchBankCategory(item.bankCategory, ctx.categories);
+    const repeat = ctx.repeats?.get(item.index) ?? null;
     const { pool, key } = copyKey(item);
-    const copyOf = pools[pool].take(key);
+    const copyOf = repeat ?? pools[pool].take(key);
     rows.push({
       id: item.index,
       item,
@@ -339,6 +365,7 @@ export async function prepareImport(
       categoryId: fromHistory?.categoryId ?? fromBank?.id ?? defaultCategory?.id ?? null,
       newCategory: null,
       source: fromHistory ? 'history' : fromBank ? 'bank' : 'default',
+      originId: ctx.originHints?.get(item.index) ?? null,
       copyOf,
     });
   });
@@ -366,6 +393,8 @@ export interface CommitResult {
   expenses: number;
   fixed: number;
   skipped: number;
+  /** Repetidas entre imagens que ficaram de fora (não vão para o registro). */
+  repeated: number;
   newCategories: number;
 }
 
@@ -391,6 +420,8 @@ export async function commitImport(
   input: {
     rows: DraftRow[];
     origin: { id: string; name: string } | null;
+    /** Cadastro de origens, para a origem própria de cada linha (`DraftRow.originId`). */
+    origins: { id: string; name: string }[];
     week: number;
     categories: Category[];
     format: StatementFormat;
@@ -400,7 +431,7 @@ export async function commitImport(
     throw new Error('O mês de referência não está aberto. Abra o mês na aba Pagamento e tente de novo.');
   }
   const now = Date.now();
-  const result: CommitResult = { expenses: 0, fixed: 0, skipped: 0, newCategories: 0 };
+  const result: CommitResult = { expenses: 0, fixed: 0, skipped: 0, repeated: 0, newCategories: 0 };
 
   // Categorias novas sugeridas pela IA: uma por nome (sem caixa nem acento),
   // reaproveitando a existente de mesmo nome.
@@ -425,12 +456,13 @@ export async function commitImport(
     return defaultCategory;
   };
 
-  const originId = input.origin?.id ?? null;
-  const originName = input.origin?.name ?? '';
   const groups: Op[][] = [];
 
   input.rows.forEach((row, i) => {
     const { item } = row;
+    const own = row.originId ? input.origins.find((o) => o.id === row.originId) : undefined;
+    const originId = own?.id ?? input.origin?.id ?? null;
+    const originName = own?.name ?? input.origin?.name ?? '';
     const until = item.installment
       ? addMonthsKey(currentMonth, item.installment.total - item.installment.current)
       : null;
@@ -452,6 +484,14 @@ export async function commitImport(
     const description = row.description.trim() || tidyTitle(item.title);
 
     if (!row.include) {
+      // A repetida entre imagens não vai para o registro: ela é a mesma compra
+      // que entrou pela outra imagem, e registrar a chave dela (que é a de uma
+      // segunda compra idêntica) esconderia de uma fatura futura uma segunda
+      // compra de verdade.
+      if (row.copyOf?.kind === 'image') {
+        result.repeated++;
+        return;
+      }
       groups.push([(b) => b.set(registryRef, registry('skipped', '', null))]);
       result.skipped++;
       return;
@@ -462,7 +502,7 @@ export async function commitImport(
       const data = {
         name: description,
         amount: item.amount,
-        description: `Compra parcelada importada da fatura (${dayKeyFullLabel(item.date)})`,
+        description: `Compra parcelada importada ${input.format === 'images' ? 'de imagem' : 'da fatura'} (${dayKeyFullLabel(item.date)})`,
         originId,
         originName,
         installmentCurrent: item.installment.current,
