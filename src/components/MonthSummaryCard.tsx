@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { computeTotals } from '../services/months';
+import { computeTotals, monthIncome } from '../services/months';
 import { formatBRL } from '../utils/money';
 import { monthLabel } from '../utils/dates';
 import { ProgressBar } from './shared';
@@ -46,9 +46,9 @@ export function MonthSummaryCard(props: {
     [data],
   );
 
-  // Renda do mês visualizado, e não a do cadastro: mudar a renda hoje não pode
-  // reescrever o restante de um mês que já fechou.
-  const income = data.month?.income ?? 0;
+  // Renda do mês visualizado (com a renda extra dele), e não a do cadastro:
+  // mudar a renda hoje não pode reescrever o restante de um mês que já fechou.
+  const income = monthIncome(data.month);
   const ideal = totals.fixedIdeal + totals.varIdeal;
   const actual = totals.fixedActual + totals.varActual;
   const reference = income > 0 ? income : ideal;

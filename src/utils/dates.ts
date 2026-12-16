@@ -111,3 +111,68 @@ const fullDayFormatter = new Intl.DateTimeFormat('pt-BR', {
 export function dayKeyFullLabel(key: string): string {
   return fullDayFormatter.format(dateFromDayKey(key));
 }
+
+/**
+ * Domingo de Páscoa do ano (algoritmo de Meeus, Jones e Butcher), para achar
+ * a Sexta-feira Santa, o único feriado nacional de data móvel.
+ */
+function easterSunday(year: number): Date {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month - 1, day);
+}
+
+// Feriados nacionais de data fixa (MM-DD). Carnaval e Corpus Christi são
+// ponto facultativo, não feriado nacional, e ficam de fora.
+const FIXED_HOLIDAYS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+
+/** Feriados nacionais do ano (YYYY-MM-DD): os de data fixa e a Sexta-feira Santa. */
+function nationalHolidays(year: number): Set<string> {
+  const easter = easterSunday(year);
+  const goodFriday = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 2);
+  return new Set([...FIXED_HOLIDAYS.map((md) => `${year}-${md}`), dayKey(goodFriday)]);
+}
+
+/** Dia útil: de segunda a sexta, fora dos feriados nacionais. */
+export function isBusinessDay(date: Date): boolean {
+  const weekday = date.getDay();
+  if (weekday === 0 || weekday === 6) return false;
+  return !nationalHolidays(date.getFullYear()).has(dayKey(date));
+}
+
+/** O n-ésimo dia útil (YYYY-MM-DD) do mês de chave YYYY-MM. */
+export function nthBusinessDay(ym: string, n: number): string {
+  const [y, m] = ym.split('-').map(Number);
+  const holidays = nationalHolidays(y);
+  let found = 0;
+  for (let d = 1; d <= 31; d++) {
+    const date = new Date(y, m - 1, d);
+    if (date.getMonth() !== m - 1) break;
+    const weekday = date.getDay();
+    if (weekday === 0 || weekday === 6 || holidays.has(dayKey(date))) continue;
+    found++;
+    if (found === n) return dayKey(date);
+  }
+  // Nenhum mês tem menos de 19 dias úteis; o último dia só cobre um n absurdo.
+  return dayKey(new Date(y, m, 0));
+}
+
+/** Dias corridos de `from` até `to` (YYYY-MM-DD); negativo se `to` vem antes. */
+export function daysBetween(from: string, to: string): number {
+  const [y1, m1, d1] = from.split('-').map(Number);
+  const [y2, m2, d2] = to.split('-').map(Number);
+  // Em UTC, a conta não sofre com dia de 23 ou 25 horas.
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
+}

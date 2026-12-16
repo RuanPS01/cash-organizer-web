@@ -69,7 +69,8 @@ src/
     ManageScreen.tsx        renda mensal, cadastro de fixos e categorias
     StatsView.tsx           subtela de estatísticas usada pelo MonthScreen
     AiAnalysisView.tsx      subaba Análise de IA: indicadores, texto da IA e gráficos
-    AnalysisChart.tsx       desenho dos gráficos da análise (barras, segmentos, colunas, linhas) e tabela
+    AnalysisChart.tsx       desenho dos gráficos da análise (barras, rosca, segmentos, colunas, linhas) e tabela
+    AnalysisChartGrid.tsx   gráficos da análise em duas colunas independentes no desktop
     analysisSpecs.ts        dados de cada gráfico do catálogo (conta pura, sem JSX)
     AddStatsCard.tsx        card de estatísticas com abas da tela Adicionar
     MonthSummaryCard.tsx    card de resumo do mês (reutilizado)

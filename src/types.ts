@@ -255,6 +255,13 @@ export interface MonthDoc {
    * trata a ausência como zero.
    */
   income?: number;
+  /**
+   * Renda extra deste mês, em centavos (um bico, um bônus, uma venda). É só
+   * do mês: o mês novo nasce sem o campo, que vale zero, então ela volta a
+   * zero sozinha na virada. Soma com a `income` em todas as contas
+   * (`monthIncome`).
+   */
+  extraIncome?: number;
   /** Preenchido ao fechar o mês, para estatísticas baratas. */
   totals?: MonthTotals;
 }
@@ -319,8 +326,19 @@ export interface VariableExpense {
   categoryName: string;
   amount: number;
   description: string;
+  /** Data do gasto, com a hora do cadastro (ou da importação). */
   createdAt: number;
-  /** Semana do mês (1 a 4) em que o lançamento foi feito, copiada do mês. */
+  /**
+   * Momento do cadastro, em ms. O histórico usa para ordenar os gastos do
+   * mesmo dia na ordem em que entraram, porque o `createdAt` de um gasto com
+   * data escolhida não diz quando ele foi lançado. Não muda na edição.
+   * Ausente nos lançamentos antigos, que caem no `createdAt`.
+   */
+  addedAt?: number;
+  /**
+   * Semana do mês (1 a 4): a semana corrente do mês no lançamento à mão; na
+   * importação, a semana da data da compra (`importWeeks`).
+   */
   week: number;
   /** Origem escolhida no lançamento; null quando não havia origem cadastrada. */
   originId?: string | null;

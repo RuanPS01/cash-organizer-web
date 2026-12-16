@@ -12,7 +12,7 @@ ficam no repositório `cash-organizer-functions`, não aqui.
 | Data e hora | número em milissegundos (`Date.now()` ou `date.getTime()`), nunca `Timestamp` do Firestore |
 | Chave de mês | string `YYYY-MM`, usada como id do documento do mês |
 | Chave de dia | string `YYYY-MM-DD` apenas na UI (`input[type=date]`), nunca persistida |
-| Semana | inteiro de 1 a 4, contado pelo usuário (botão "Virar semana"), não pelo dia do mês |
+| Semana | inteiro de 1 a 4, contado pelo usuário (botão "Virar semana"), não pelo dia do mês. A exceção é o lançamento importado, que cai na semana da data da compra (`importWeeks`, ver 11) |
 | Campo vazio | `null` ou chave ausente. **`undefined` faz o SDK rejeitar a escrita** |
 | Ordenação de categoria | `sortOrder` numérico (fallback para `createdAt`) |
 | Booleano de ciclo de vida | `active` no cadastro; remoção é desativação, não exclusão |
@@ -182,6 +182,12 @@ e os lançamentos antigos seguem com `originName`.
 >   `months/{ym}/fixedEntries`, onde era obrigatório. Sem isso **toda** gravação
 >   de gasto fixo passa a ser recusada, inclusive a criação das linhas de um mês
 >   novo, porque o app não escreve mais esse campo.
+>
+> A renda extra e a ordem de cadastro trouxeram duas validações, sem
+> liberação nova (o `create` do mês e o do lançamento não usam `hasOnly`):
+> `extraIncome` no documento do mês e `addedAt` no `create` de `expenses`, os
+> dois inteiros e opcionais. O `addedAt` fica fora da lista do `update` do
+> lançamento, então editar não muda a ordem dele.
 
 ## 6.5.2 `plans/{id}` (planejamento financeiro)
 
@@ -342,6 +348,7 @@ e a análise gerada não fica guardada.
 | `currentWeek` | number | semana corrente, de 1 a 4. O mês nasce em 1 e só avança no botão "Virar semana"; mês sem o campo vale como semana 1 |
 | `weekChangedAt` | number | ms da última virada de semana; serve para não sugerir a virada duas vezes no mesmo domingo |
 | `income` | number | renda líquida deste mês em centavos, copiada de `compartments.monthlyIncome` quando o mês nasce e atualizada enquanto ele está em aberto. Mês criado antes do campo não tem a chave, e a leitura trata a ausência como zero |
+| `extraIncome` | number | renda extra só deste mês em centavos (bico, bônus, venda), informada no card de Renda do Gerenciar enquanto o mês está aberto. O mês novo nasce sem a chave, que vale zero: é assim que ela volta a zero na virada. Toda conta de renda usa `monthIncome(month)`, que soma `income` e `extraIncome` |
 | `closedAt` | number | gravado ao virar o mês |
 | `totals` | `MonthTotals` | snapshot gravado ao fechar, usado nas estatísticas |
 
@@ -454,15 +461,25 @@ primeira edição pode ser justamente o que cria a linha do mês.
 | `categoryName` | string | denormalizado, mantém o histórico legível se a categoria for renomeada ou removida |
 | `amount` | number | centavos |
 | `description` | string | com trim, pode ser `''` |
-| `createdAt` | number | ms da data escolhida (com a hora do relógio, para manter a ordem de inclusão do mesmo dia) |
-| `week` | number | 1 a 4: a semana em que o mês estava quando o gasto foi lançado (`month.currentWeek`). Não muda ao editar a data, e tem campo próprio no modal de edição |
+| `createdAt` | number | ms da data escolhida, com a hora do relógio do cadastro |
+| `addedAt` | number | ms do cadastro. O histórico ordena por dia do `createdAt` e, dentro do dia, por `addedAt` (o mais recente no alto). Não muda na edição (fica fora da lista do `update` nas regras). Ausente nos lançamentos antigos, que caem no `createdAt` |
+| `week` | number | 1 a 4. No lançamento à mão, a semana em que o mês estava (`month.currentWeek`); no importado, a semana da data da compra (`importWeeks`). Não muda ao editar a data, e tem campo próprio no modal de edição |
 | `originId` | string ou null | id da origem escolhida; `null` quando não havia origem cadastrada |
 | `originName` | string | denormalizado, mantém o histórico legível se a origem for renomeada ou removida |
 | `importKey` | string | chave da compra na fatura importada; ausente no lançamento digitado à mão. Não muda depois de criado (fora da lista do `update` nas regras) |
 
-O lançamento importado nasce com `createdAt` na data da compra (com a hora do
-relógio mais um milissegundo por linha, para manter a ordem da fatura) e com a
-semana corrente do mês, como o lançamento à mão.
+O lançamento importado nasce com `createdAt` na data da compra, com
+`addedAt` decrescente na ordem da revisão (o momento da importação mais um
+milissegundo por linha que ainda vem depois dela, de modo que a primeira
+compra da revisão fica no alto do dia no histórico) e com a semana da data da
+compra: a semana 1 começa no 5º dia útil do mês do app ou no gasto mais antigo
+(da importação ou já lançado no mês), o que vier primeiro, e cada semana tem 7
+dias corridos; o que passa da 4ª fica nela.
+
+Por que `addedAt` e não a hora do `createdAt`: o gasto com data escolhida leva
+a hora do relógio daquele cadastro, e dois gastos do mesmo dia lançados em dias
+diferentes (um na hora, outro dois dias depois de manhã) ficavam em ordem que
+parecia aleatória.
 
 O modal de edição do histórico grava tudo de uma vez: `amount`, `description`,
 `categoryId`, `categoryName`, `originId`, `originName`, `createdAt` (quando a
@@ -515,6 +532,8 @@ decida o efeito em `computeTotals` e atualize esta tabela.
 | `syncMonthEntries` | dentro de `ensureMonth` quando o mês já existe aberto | remove linhas de cadastros desativados (categoria e origem só saem se não tiverem gasto no mês), cria linhas de cadastros que ainda não estão no mês, completa a linha de fixo que ainda não tem o campo de origem e a linha de origem que ainda não tem o campo de ideal |
 | `computeTotals` | a cada render das telas com dados do mês | soma previsto e gasto, deixando de fora do gasto o que está em `Ignorar`: a linha de gasto fixo, a categoria (em meses antigos) e tudo que saiu de uma origem ignorada |
 | `setMonthlyIncome` | campo de renda da tela Gerenciar (`services/compartments.ts`) | grava `monthlyIncome` no compartimento e reflete em `income` no mês corrente, se ele estiver aberto |
+| `setExtraIncome` | campo de renda extra da tela Gerenciar | grava `extraIncome` no mês corrente; recusa com o mês fechado |
+| `monthIncome` | resumo do mês, insights e histórico da Análise de IA | renda do mês para as contas: `income` mais `extraIncome`, cada um zero quando ausente |
 | `closeMonth` | botão "Virar mês" | recusa se houver `Pendente` em origem ou em gasto fixo, grava `totals` e `closedAt`, marca `closed`, avança `currentMonth`, grava o mês nos planos em curso e acerta os gastos fixos de planejamento (`recordPlanMonths`), avança parcelas e garante o mês seguinte |
 | `advanceInstallments` | dentro de `closeMonth` | incrementa `installmentCurrent`; quem estava na última parcela é desativado |
 | `monthWeek` | a cada render das telas que mostram a semana | semana corrente do mês, de 1 a 4; mês sem o campo vale 1 |
@@ -525,8 +544,8 @@ decida o efeito em `computeTotals` e atualize esta tabela.
 
 `setOpenMonth(compartmentId, fromYm, toYm, replaceTarget)` grava em três fases,
 cada uma em lotes de até 400 operações: prepara o destino (apaga o conteúdo
-antigo quando pedido e grava `{ status: 'open' }` com a semana e a renda do mês
-de partida, o que limpa `closedAt` e `totals` de um mês que já foi fechado), copia o conteúdo da origem e só então
+antigo quando pedido e grava `{ status: 'open' }` com a semana, a renda e a
+renda extra do mês de partida, o que limpa `closedAt` e `totals` de um mês que já foi fechado), copia o conteúdo da origem e só então
 apaga a origem. A ordem é proposital: se a rede cair no meio, o pior caso é o
 conteúdo aparecer nos dois meses, e nada se perde.
 

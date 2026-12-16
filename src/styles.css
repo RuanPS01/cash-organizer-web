@@ -61,15 +61,19 @@
   --chart-deposit: #8d93a0;
 
   /* Gráficos da Análise de IA. A série do mês é o ouro e o contexto (mês
-     anterior, renda, ideal) é o grafite, como no planejamento. As três cores
-     categóricas só dividem a renda na barra segmentada: ouro, violeta e cobre
-     escurecidos até a faixa de luminosidade do fundo escuro, conferidos para
+     anterior, renda, ideal) é o grafite, como no planejamento. As cores
+     categóricas só dividem um todo, na barra segmentada (as três primeiras) e
+     na rosca das categorias (as quatro): ouro, violeta, cobre e azul aço,
+     dentro da faixa de luminosidade do fundo escuro, conferidos para
      daltonismo (diferença acima de 9 no OKLab) e para visão normal (acima de
-     20). */
+     20) entre vizinhas. O cinza de "Outras" é mais escuro que o grafite para
+     se separar do ouro e do azul que encostam nele no anel. */
   --chart-context: var(--chart-deposit);
   --chart-cat-1: #b8952b;
   --chart-cat-2: #9a7fd6;
   --chart-cat-3: #c4834a;
+  --chart-cat-4: #5b8ec9;
+  --chart-other: #5f646d;
 
   /* Texto */
   --text: #f0ead8;
@@ -3193,7 +3197,8 @@ td .badge.plan { margin-left: 0.4rem; }
 
 .field.review-origin > select { padding-top: 0.5rem; padding-bottom: 0.5rem; font-size: 0.84rem; }
 
-.review-meta .when {
+.review-meta .when,
+.review-week {
   font-family: var(--font-num);
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -3774,6 +3779,8 @@ td .badge.plan { margin-left: 0.4rem; }
 .t-cat1 { --series: var(--chart-cat-1); }
 .t-cat2 { --series: var(--chart-cat-2); }
 .t-cat3 { --series: var(--chart-cat-3); }
+.t-cat4 { --series: var(--chart-cat-4); }
+.t-other { --series: var(--chart-other); }
 
 .plan-chart-line[class*='t-'] { stroke: var(--series); }
 .plan-chart-line.dashed { stroke-dasharray: 6 4; }
@@ -3937,6 +3944,106 @@ td .badge.plan { margin-left: 0.4rem; }
   white-space: nowrap;
 }
 
+/* Rosca das categorias: o anel ao lado da legenda, que desce para baixo do
+   anel quando não cabe (no celular). O realce apaga as outras fatias. */
+.ac-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem 1.4rem;
+}
+
+.ac-pie-ring {
+  position: relative;
+  flex: none;
+  width: 9.5rem;
+  height: 9.5rem;
+}
+
+.ac-pie-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ac-pie-slice {
+  fill: none;
+  stroke: var(--series);
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.ac-pie-slice.dim { opacity: 0.28; }
+
+.ac-pie-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  pointer-events: none;
+  text-align: center;
+}
+
+.ac-pie-center strong {
+  font: 700 0.92rem/1.1 var(--font-num);
+  color: var(--text);
+}
+
+.ac-pie-center span {
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.ac-pie-legend {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 24rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-pie-key {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 3.2rem;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.4rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text-soft);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ac-pie-key.active { background: var(--gold-tint); color: var(--text); }
+
+.ac-pie-key:focus-visible { outline: 1px solid var(--gold); outline-offset: 1px; }
+
+.ac-pie-name { overflow-wrap: anywhere; }
+
+.ac-pie-key strong {
+  font: 600 0.8rem/1.2 var(--font-num);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.ac-pie-share {
+  font: 500 0.72rem/1.2 var(--font-num);
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
 /* Colunas agrupadas: cada grupo ocupa uma faixa igual, as barras dele ficam
    lado a lado com 2px entre elas e no máximo 24px de largura. */
 .ac-columns { cursor: pointer; }
@@ -4033,17 +4140,22 @@ td .badge.plan { margin-left: 0.4rem; }
   color: var(--text);
 }
 
-/* No desktop os gráficos ficam em duas colunas; os textos ocupam a largura
-   toda, porque leem melhor em linhas mais longas. */
-@media (min-width: 960px) {
-  .ai-analysis {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ai-analysis > * { grid-column: 1 / -1; }
-
-  /* Cada gráfico com a própria altura: esticado até o vizinho, o card curto
-     ficaria com um vão vazio embaixo. */
-  .ai-analysis > .analysis-chart { grid-column: auto; align-self: start; }
+/* Gráficos da análise: um embaixo do outro no celular. No desktop, duas
+   colunas independentes (`AnalysisChartGrid` põe cada card na coluna mais
+   curta), sem o vão que a grade de linhas deixava embaixo do card mais curto
+   de cada par. Os textos ocupam a largura toda, porque leem melhor em linhas
+   mais longas. */
+.analysis-charts,
+.analysis-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
 }
+
+.analysis-charts.two {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.analysis-col { flex: 1 1 0; }

@@ -17,7 +17,7 @@ import { formatBRL } from '../utils/money';
 import { addMonthsKey, dayLabel, monthLabel } from '../utils/dates';
 import { AiContentError, parseJsonObject, runCompletion } from './aiProviders';
 import { withDeadline, withRetries } from './ai';
-import { expensesCol, monthRef } from './months';
+import { expensesCol, monthIncome, monthRef } from './months';
 import { SMALL_EXPENSE_MAX, budgetSplit } from './insights';
 import type { BudgetClassification, BudgetSplit, HistoryMonth, MonthInsights } from './insights';
 import type { AiModelEntry, MonthDoc, VariableExpense } from '../types';
@@ -55,7 +55,7 @@ export type ChartKind = (typeof CHART_KINDS)[number];
 /** O que cada gráfico mostra, no texto que a IA lê para escolher. */
 const CHART_ABOUT: Record<ChartKind, string> = {
   composicao: 'como a renda do mês se divide entre gastos fixos, variáveis, o que foi guardado e a sobra',
-  categorias: 'gasto de cada categoria contra o ideal dela',
+  categorias: 'pizza com a fatia de cada categoria nos gastos variáveis do mês (as quatro maiores e as outras juntas)',
   categorias_vs_media: 'quanto cada categoria ficou acima ou abaixo da média dos meses anteriores',
   regra_50_30_20: 'necessidades, desejos e poupança contra 50%, 30% e 20% da renda',
   projecao: 'gasto variável acumulado semana a semana, com a projeção até o fim do mês e o ritmo ideal',
@@ -178,7 +178,7 @@ export async function loadAnalysisContext(compartmentId: string, ym: string): Pr
     if (m?.status !== 'closed' || !m.totals) return;
     history.unshift({
       ym: keys[i],
-      income: m.income ?? 0,
+      income: monthIncome(m),
       fixed: m.totals.fixedActual,
       variable: m.totals.varActual,
       byCategory: m.totals.byCategory ?? {},
@@ -200,7 +200,7 @@ export async function loadAnalysisContext(compartmentId: string, ym: string): Pr
 export function availableCharts(insights: MonthInsights, analysis?: Pick<AiAnalysis, 'recommendations'>): ChartKind[] {
   const has: Record<ChartKind, boolean> = {
     composicao: insights.income > 0 || insights.spent > 0,
-    categorias: insights.categories.some((c) => c.actual > 0 || c.ideal > 0),
+    categorias: insights.categories.some((c) => c.actual > 0 && !c.ignored),
     categorias_vs_media: insights.categories.some((c) => c.avg !== null && !c.ignored),
     regra_50_30_20: insights.spent > 0,
     projecao: insights.expenseCount > 0,
@@ -253,7 +253,7 @@ Regras:
 
 O que devolver:
 - "resumo": título curto e um parágrafo (até 5 frases) com o retrato do mês. "tom" é "positivo", "neutro", "atencao" ou "alerta".
-- "classificacao": cada CATEGORIA e cada GASTO FIXO da mensagem em "necessidades", "desejos" ou "poupanca", pelo nome exato. Gastos fixos de planejamento já são poupança e não precisam entrar.
+- "classificacao": cada CATEGORIA e cada GASTO FIXO da mensagem em "necessidades", "desejos" ou "poupanca", pelo nome exato. Gastos fixos de planejamento e de investimento já são poupança e não precisam entrar.
 - "destaques": de 3 a 6 observações sobre o mês, cada uma com "tom".
 - "recomendacoes": de 3 a 6 ações concretas, da mais para a menos importante, cada uma com "economiaMensal" (reais por mês, estimativa, ou null), "prioridade" ("alta", "media" ou "baixa") e "base" (a referência acima que a sustenta, ou null).
 - "previsoes": de 2 a 4 previsões (fechamento do mês, categoria que vai estourar, parcelas que terminam, próximo mês), cada uma com "valor" em reais ou null e "confianca" ("alta", "media" ou "baixa").
@@ -278,9 +278,9 @@ function buildMessage(input: AnalysisInput, available: ChartKind[]): string {
   parts.push(`## Mês de referência\n${monthLabel(m.ym)} (${status}).`);
 
   const lines = [
-    `Renda líquida do mês: ${m.income > 0 ? formatBRL(m.income) : 'não informada'}`,
+    `Renda líquida do mês: ${m.income > 0 ? formatBRL(m.income) : 'não informada'}${(m.extraIncome ?? 0) > 0 ? ` (inclui ${formatBRL(m.extraIncome ?? 0)} de renda extra, que é só deste mês)` : ''}`,
     `Gasto do mês até agora: ${formatBRL(m.spent)} (fixos ${formatBRL(m.fixed)}, variáveis ${formatBRL(m.variable)})`,
-    `Guardado nos gastos fixos de planejamento: ${formatBRL(m.saved)}`,
+    `Guardado nos gastos fixos de planejamento e de investimento: ${formatBRL(m.saved)}`,
     `Ideal planejado dos variáveis: ${formatBRL(m.varIdeal)}`,
   ];
   if (m.open) {
@@ -320,7 +320,7 @@ function buildMessage(input: AnalysisInput, available: ChartKind[]): string {
       m.fixedItems
         .map(
           (f) =>
-            `- ${f.name} | ${formatBRL(f.amount)} | ${f.status} | ${f.installment ?? 'sem parcela'} | ${f.plan ? 'planejamento (dinheiro guardado)' : 'conta'}`,
+            `- ${f.name} | ${formatBRL(f.amount)} | ${f.status} | ${f.installment ?? 'sem parcela'} | ${f.plan ? 'planejamento (dinheiro guardado)' : f.investment ? 'investimento (dinheiro guardado)' : 'conta'}`,
         )
         .join('\n') || '(nenhum)'
     }`,
@@ -569,7 +569,7 @@ function readAnalysis(raw: unknown, input: AnalysisInput): AiAnalysis {
 export function defaultTitle(kind: ChartKind): string {
   const titles: Record<ChartKind, string> = {
     composicao: 'Para onde vai a renda',
-    categorias: 'Categorias contra o ideal',
+    categorias: 'Divisão dos variáveis por categoria',
     categorias_vs_media: 'Categorias contra a média',
     regra_50_30_20: 'Regra 50/30/20',
     projecao: 'Ritmo dos variáveis',
