@@ -28,7 +28,8 @@ que você vai mexer:
 | Login, novo gasto, pagamento, virada de mês | [07-fluxos-aplicacao.md](07-fluxos-aplicacao.md) |
 | Layout, largura, tabela, qualquer coisa visual | [08-responsividade-mobile.md](08-responsividade-mobile.md) |
 | Criar arquivo, componente, hook ou serviço novo | [10-manutencao-e-granularidade.md](10-manutencao-e-granularidade.md) |
-| Importação de fatura, provedores de IA, prompt | [11-importacao-e-ia.md](11-importacao-e-ia.md) |
+| Importação de gastos (fatura e imagens), provedores de IA, prompt | [11-importacao-e-ia.md](11-importacao-e-ia.md) |
+| Análise de IA do mês, métricas, gráficos da análise | [12-analise-de-ia.md](12-analise-de-ia.md) |
 
 Consultar não é opcional: quase toda necessidade de "componente novo" já tem um
 componente pronto em [`src/components/shared.tsx`](../src/components/shared.tsx),
@@ -56,8 +57,11 @@ atualização:
 - mudou um fluxo de uso, como a virada de mês ou o significado de um status
   (atualize [07-fluxos-aplicacao.md](07-fluxos-aplicacao.md) e [09-contexto-do-produto.md](09-contexto-do-produto.md));
 - mudou um formato de fatura, a chave de importação, um provedor de IA, o
-  prompt ou um limite do serviço de IA
-  (atualize [11-importacao-e-ia.md](11-importacao-e-ia.md)).
+  prompt ou um limite do serviço de IA, ou a leitura por imagens
+  (atualize [11-importacao-e-ia.md](11-importacao-e-ia.md));
+- mudou uma métrica de `insights.ts`, o prompt da análise, o catálogo de
+  gráficos ou o formato gravado da análise
+  (atualize [12-analise-de-ia.md](12-analise-de-ia.md)).
 
 Documentação que descreve algo que não existe mais é pior que documentação
 ausente: ela faz o próximo agente implementar contra uma realidade falsa. Se
@@ -159,8 +163,9 @@ Estas valem sempre, sem precisar pedir:
 15. **Não adicione dependência sem necessidade real.** O projeto tem quatro
     dependências de runtime de propósito. Ícone novo sai do `lucide-react`, que
     já está instalado. A importação de fatura e a IA foram feitas sem
-    dependência nova: CSV, ZIP e chamadas aos provedores usam a plataforma
-    (`fetch`, `DecompressionStream`, Web Crypto).
+    dependência nova: CSV, ZIP, imagens e chamadas aos provedores usam a
+    plataforma (`fetch`, `DecompressionStream`, `createImageBitmap` e canvas,
+    Web Crypto), e os gráficos são SVG e HTML desenhados à mão.
 
 ## 0.3 Checklist de fim de tarefa
 

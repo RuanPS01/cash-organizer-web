@@ -14,6 +14,8 @@ import { compartmentRef } from '../services/compartments';
 import { compartmentSecret } from '../services/session';
 import { EMPTY_AI_CONFIG, aiSettingsRef, openAiSettings } from '../services/ai';
 import type { AiConfig } from '../services/ai';
+import { aiAnalysisRef, loadAnalysisContext, readStoredAnalysis } from '../services/aiAnalysis';
+import type { AnalysisContext, StoredAnalysis } from '../services/aiAnalysis';
 import type {
   Category,
   CategoryEntry,
@@ -212,4 +214,58 @@ export function useAiConfig(compartmentId: string): { loading: boolean; config: 
     EMPTY_AI_CONFIG,
     openAiSettings,
   );
+}
+
+/**
+ * Assina a análise de IA gravada do mês. `stored` é null quando o mês ainda
+ * não tem análise (ou tem uma de formato antigo, que a tela pede para refazer).
+ */
+export function useAiAnalysis(compartmentId: string, ym: string): { loading: boolean; stored: StoredAnalysis | null } {
+  const [state, setState] = useState<{ loading: boolean; stored: StoredAnalysis | null }>({
+    loading: true,
+    stored: null,
+  });
+  useEffect(() => {
+    setState({ loading: true, stored: null });
+    return onSnapshot(
+      aiAnalysisRef(compartmentId, ym),
+      (snap) => setState({ loading: false, stored: readStoredAnalysis(snap.data()) }),
+      // Sem a regra liberada a leitura falha: a tela segue como mês sem
+      // análise, e o erro aparece se o usuário tentar gravar uma.
+      () => setState({ loading: false, stored: null }),
+    );
+  }, [compartmentId, ym]);
+  return state;
+}
+
+/**
+ * Lê uma vez o contexto dos meses anteriores ao mês visto (histórico fechado
+ * e lançamentos do mês anterior). Leitura avulsa: o passado não muda enquanto
+ * a tela está aberta.
+ */
+export function useAnalysisContext(
+  compartmentId: string,
+  ym: string,
+): { loading: boolean; context: AnalysisContext | null } {
+  const [state, setState] = useState<{ loading: boolean; context: AnalysisContext | null }>({
+    loading: true,
+    context: null,
+  });
+  useEffect(() => {
+    let cancelled = false;
+    setState({ loading: true, context: null });
+    loadAnalysisContext(compartmentId, ym).then(
+      (context) => {
+        if (!cancelled) setState({ loading: false, context });
+      },
+      // Sem conexão o histórico fica vazio: a análise sai só com o mês.
+      () => {
+        if (!cancelled) setState({ loading: false, context: { history: [], prevExpenses: [], prevClosedAt: null } });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [compartmentId, ym]);
+  return state;
 }

@@ -37,8 +37,9 @@ Tela principal, com dois modos na fileira de abas logo abaixo do título
 
 - **Lançar à mão** (o padrão, aba da esquerda): o formulário de novo gasto
   descrito abaixo;
-- **Importar fatura** (aba da direita): o `StatementImport` e, quando há
-  fatura aberta, o `ImportReview`. O título da tela vira "Importar fatura".
+- **Importar gastos** (aba da direita): o `StatementImport` e, quando há
+  revisão aberta (de uma fatura ou de imagens), o `ImportReview`. O título da
+  tela vira "Importar gastos".
 
 O card de estatísticas e o histórico ficam embaixo nos dois modos. O
 formulário de lançamento à mão contém:
@@ -63,11 +64,16 @@ calendário.
 
 ### `MonthScreen` (abas Pagamento e Estatísticas)
 
-`props: { compartmentId, currentMonth, mode: 'payment' | 'stats', origins, onCurrentMonthChange }`
+`props: { compartmentId, currentMonth, mode: 'payment' | 'stats', origins, onCurrentMonthChange, statsTab?, onStatsTabChange?, onOpenAiSettings? }`
 
 O mesmo componente serve às duas abas. Cabeçalho com navegação de mês
-(anterior e próximo) e selo de aberto ou fechado. Com `mode="stats"` delega para
-`StatsView`. Com `mode="payment"` mostra, nesta ordem:
+(anterior e próximo) e selo de aberto ou fechado. Com `mode="stats"` mostra,
+logo abaixo do cabeçalho, as subabas **Estatísticas básicas** e **Análise de
+IA** (`.subtabs.stats-tabs`; tipo exportado `StatsTab = 'basic' | 'ai'`) e
+delega para `StatsView` ou para `AiAnalysisView`, sempre no mês visualizado. A
+subaba escolhida vem do `Shell` (`statsTab` e `onStatsTabChange`), para não
+voltar à básica a cada troca de aba na navbar. Com `mode="payment"` mostra,
+nesta ordem:
 
 - tabela de **origens** (nome com glifo, ideal, fixos, variáveis, total,
   status): uma linha por origem **cadastrada**, na ordem do cadastro, mais as
@@ -110,37 +116,75 @@ A cascata do status da origem também alcança os fixos de planejamento, menos
 quando o status é "Parcialmente pago": o parcial da fatura não diz quanto foi
 guardado.
 
-### `StatementImport` (modo Importar fatura da aba Adicionar)
+### `StatementImport` (modo Importar gastos da aba Adicionar)
 
 `props: { compartmentId, currentMonth, categories, origins, data, onOpenAiSettings }`
 
-Card de importação: a fileira de origens (a origem vale para a fatura
-inteira), a área de anexo (`.file-drop`, CSV ou ZIP, também por arrastar no
-desktop), o pedido de senha quando o ZIP é protegido, a caixa "Organizar com
-IA" (desligada sem IA configurada, com o atalho "configurar IA"). Lê o arquivo com `readStatementFile`, monta a
-revisão com `prepareImport`, chama `categorizeWithAi` quando a IA está ligada e
-grava com `commitImport`. Assina `useAiConfig`.
+Card de importação: a fileira "Origem dos gastos" (na fatura vale para todas
+as compras; nas imagens é a origem de quem não tiver uma própria), a área de
+anexo (`.file-drop`, "Anexar fatura ou imagens", com várias imagens de uma vez,
+também por arrastar no desktop), o pedido de senha quando o ZIP é protegido, a
+bandeja das imagens (`ImageImportTray`) e a caixa "Organizar com IA"
+(desligada sem IA configurada, com o atalho "configurar IA").
 
-A IA chega depois da revisão aberta: linha que o usuário já mexeu não muda, a
-categoria que veio do histórico não é trocada, e a resposta de uma fatura
-anterior é descartada (contador `run`). Ver
+- **Fatura** (CSV, ou ZIP com CSV): uma por vez. Lê com `readStatementFile`,
+  monta a revisão com `prepareImport`, chama `categorizeWithAi` quando a IA
+  está ligada e grava com `commitImport`.
+- **Imagens** (soltas, ou ZIP de imagens): cada uma é reduzida
+  (`shrinkImage`) e vai para a bandeja. Até 20 entram marcadas; as que passam
+  disso entram desmarcadas, com o aviso do limite. "Ler N imagens com IA"
+  manda as marcadas para `readImagesWithAi`, procura os repetidos com
+  `findImageRepeats` e abre a mesma revisão da fatura, com as notas da
+  leitura. Depois de importar, a bandeja esvazia e as miniaturas são
+  liberadas (`URL.revokeObjectURL`).
+
+Assina `useAiConfig`. A IA chega depois da revisão aberta: linha que o usuário
+já mexeu não muda, a categoria que veio do histórico não é trocada, e a
+resposta de uma importação anterior é descartada (contador `run`). Ver
 [11-importacao-e-ia.md](11-importacao-e-ia.md).
+
+### `ImageImportTray`
+
+`props: { images, max, busy, progress, notice, aiReady, aiLoading, onToggle, onRemove, onClear, onRead, onOpenAiSettings }`
+
+Bandeja das imagens: título com o contador ("N de 20 para enviar", e quantas
+há na lista quando passam do envio), o aviso da última entrada (ZIP com mais
+de 20, limite alcançado), a grade de miniaturas (`.image-tile`: a imagem é o
+botão de marcar, o número é a ordem no envio e vira o "imagem N" da revisão, o
+X remove), "Limpar" e o botão "Ler N imagens com IA". Com o limite cheio, as
+desmarcadas ficam travadas até o usuário liberar uma vaga. Sem IA configurada,
+o botão dá lugar ao aviso e ao atalho "configurar IA"; enquanto a
+configuração carrega, nenhum dos dois aparece. Só desenha e avisa: o estado
+(`TrayImage[]`) mora no `StatementImport`.
 
 ### `ImportReview`
 
-`props: { draft, categories, origin, ai, busy, error, onRowChange, onToggleAll, onConfirm, onCancel }`
+`props: { draft, categories, origins, origin, ai, notes, busy, error, onRowChange, onToggleAll, onConfirm, onCancel }`
 
-Revisão da fatura: resumo (compras novas, cópias, já no app, pagamentos e
-créditos fora, linhas ilegíveis), a origem, o estado da IA e uma linha por
-compra com caixa de marcação, descrição editável, valor, data, título original
-e cartão, e a classificação: categoria (com o selo da origem da sugestão e as
-categorias novas sugeridas pela IA como "Nova: Nome") ou, na compra parcelada,
-a escolha entre "Fixo N/M" e "Só esta parcela". As compras novas ficam na
-lista principal; as que parecem cópias (`copyOf`) ficam desmarcadas numa seção
-recolhida (a peça `.plan-collapse`), com o "igual a ..." de cada uma. O
-`onToggleAll(include, copies)` vale para um grupo de cada vez. No rodapé, os
-totais de variáveis e de fixos parcelados e o botão que importa as marcadas.
-Exporta o tipo `AiRunState`.
+Revisão dos gastos ("Revisar gastos"): resumo (compras novas, cópias, já no
+app, pagamentos e créditos fora, linhas ilegíveis ou imagens sem gasto), a
+origem, as notas da leitura por imagem (`notes`: o modelo que leu, as
+repetidas, as imagens sem gasto), o estado da IA e uma linha por compra com
+caixa de marcação, descrição editável, valor, data, título original e cartão,
+e a classificação: categoria (com o selo da origem da sugestão e as categorias
+novas sugeridas pela IA como "Nova: Nome") ou, na compra parcelada, a escolha
+entre "Fixo N/M" e "Só esta parcela".
+
+Quando o rascunho veio de imagens (`draft.format === 'images'`), cada linha
+mostra também "imagem N", e o valor, a data e a origem ficam editáveis (a IA
+pode ter lido errado, e as imagens podem vir de cartões diferentes): valor em
+`MoneyInput`, data em `input[type=date]` e um select de origem por linha
+(`DraftRow.originId`, que começa com a origem sugerida pela IA). Compra marcada
+com valor zero bloqueia a importação, com o aviso "Informe o valor de todas as
+compras marcadas.".
+
+Grupos (`rowGroup(row)`, tipo `ReviewGroup`): as compras novas (`fresh`) ficam
+na lista principal; as que parecem cópias do que já está no app (`copies`) e,
+nas imagens, as repetidas entre imagens (`repeats`, "Repetidas entre imagens",
+com o "repete ... da imagem N") ficam desmarcadas em seções recolhidas (a peça
+`.plan-collapse`). O `onToggleAll(include, group)` vale para um grupo de cada
+vez. No rodapé, os totais de variáveis e de fixos parcelados e o botão que
+importa as marcadas. Exporta `AiRunState`, `ReviewGroup` e `rowGroup`.
 
 ### `AiSettingsScreen` (Configurações de IA)
 
@@ -148,8 +192,10 @@ Exporta o tipo `AiRunState`.
 
 Aberta pelo botão do topo. Cabeçalho de subpágina com voltar e duas abas:
 "Provedor e credenciais" (a fila de modelos no `AiModelChain`, com o aviso de
-chave que não abriu) e "Instruções" (o texto livre usado na organização da
-fatura, com "Restaurar padrão sugerido"). Ações: "Remover" (com
+chave que não abriu) e "Instruções", com dois cards: "Instruções para
+organizar os gastos" (`instructions.categorize`, usado na importação) e
+"Instruções para a análise do mês" (`instructions.analysis`, usado na Análise
+de IA), cada um com o próprio "Restaurar padrão sugerido". Ações: "Remover" (com
 `ConfirmModal`), "Testar" (`testAiChain`, mostra quem respondeu) e "Salvar"
 (`saveAiSettings`, com a chave da sessão). Enquanto não há mudança na tela, ela
 acompanha o que está gravado.
@@ -461,6 +507,47 @@ O gasto da origem é o mesmo total da aba Pagamento (fixos mais variáveis dela)
 para as duas telas não discordarem. Mês fechado antes de `byOrigin` existir não
 tem a lista, e a seção diz isso em vez de fingir um mês sem origens.
 
+### `components/AiAnalysisView.tsx`
+
+`props: { compartmentId, viewMonth, data, onOpenAiSettings }`
+
+Subaba Análise de IA das Estatísticas, para o mês visualizado (aberto ou
+fechado). Calcula as métricas ao vivo (`computeInsights` com o
+`useAnalysisContext`), assina a análise gravada (`useAiAnalysis`) e compara a
+assinatura dos dados (`sha256Hex(dataSignature(...))`) com a da análise para
+saber se ela ficou para trás. Mostra, nesta ordem:
+
+- cabeçalho "Análise de {mês}" com o modelo e o dia em que foi gerada, o aviso
+  de que os lançamentos mudaram, e o botão "Gerar análise do mês",
+  "Atualizar análise" (desatualizada, botão primário) ou "Refazer análise".
+  Sem IA, o atalho "configurar IA"; mês sem gasto e sem renda, o aviso;
+- os quatro indicadores (`KpiRow`, interno): gasto projetado (ou do mês) com a
+  diferença para a média, taxa de poupança contra a referência de 20%, sobra
+  projetada e parcelas no mês. Com análise gravada, os números são os do
+  retrato gravado, para o texto e os indicadores falarem da mesma coisa;
+- o corpo (`AnalysisBody`, interno): o resumo com o selo do tom, os destaques,
+  os gráficos escolhidos pela IA, as recomendações (com a economia mensal
+  estimada somada), as previsões, as comparações e o rodapé com as
+  referências e o aviso de que não é recomendação de investimento.
+
+A geração roda um mês por vez (`runningYm`): trocar de mês no meio não mistura
+o resultado, e o erro fica preso ao mês em que aconteceu. Ver
+[12-analise-de-ia.md](12-analise-de-ia.md).
+
+### `components/AnalysisChart.tsx` e `components/analysisSpecs.ts`
+
+`AnalysisChart` (`props: { kind, title, caption, data }`) é o card de um
+gráfico da análise: título e comentário da IA, o desenho e o botão "Ver
+tabela" / "Ver gráfico", que troca o desenho pela tabela equivalente. O
+`buildSpec(kind, data)` de `analysisSpecs.ts` transforma o retrato do mês na
+forma do gráfico (barras, divergente, segmentos, colunas ou linhas), com
+rótulos, séries e tabela; os desenhos são internos do `AnalysisChart`
+(`BarsChart`, `DivergingChart`, `SegmentsChart`, `ColumnsChart`,
+`LinesChart`), com a leitura por toque ou teclado (`useActive` e `Readout`) nas
+colunas e nas linhas. Colunas e linhas reaproveitam as peças do `PlanChart`
+(`.plan-chart-*`) e a escala de `utils/chart.ts`. O catálogo está em
+[12-analise-de-ia.md](12-analise-de-ia.md), seção 12.6.
+
 ### `StatusSelect` (interno do `MonthScreen`)
 
 Select em formato de pílula com as opções de `ENTRY_STATUSES` e a classe de cor
@@ -471,7 +558,7 @@ usa o `STATUS_CLASS` direto.
 
 ## 4.3 Hooks
 
-Os dois de dados ficam em
+Os de dados ficam em
 [`src/hooks/useMonthData.ts`](../src/hooks/useMonthData.ts).
 
 | Hook | Retorno | O que assina |
@@ -480,6 +567,8 @@ Os dois de dados ficam em
 | `useConfig(compartmentId)` | `{ fixedExpenses, categories, origins, monthlyIncome }` | cadastros do compartimento, já filtrados por `active` e ordenados, mais a renda mensal líquida (documento do compartimento) |
 | `usePlans(compartmentId)` | `{ loading, plans }` | planejamentos ativos, do mais recente para o mais antigo. Fica fora do `useConfig` porque só a aba Planejamento usa, e as outras telas não precisam manter a assinatura aberta |
 | `useAiConfig(compartmentId)` | `{ loading, config }` | `settings/ai`, entregue aberto (`openAiSettings`, chaves decifradas com `compartmentSecret`). Sem documento, a configuração vazia |
+| `useAiAnalysis(compartmentId, ym)` | `{ loading, stored }` | `aiAnalyses/{ym}`, lido por `readStoredAnalysis`. Sem documento, de versão antiga ou com erro de leitura, `stored` é `null` |
+| `useAnalysisContext(compartmentId, ym)` | `{ loading, context }` | não assina: lê uma vez (`loadAnalysisContext`) os seis meses fechados anteriores e os lançamentos do mês anterior, porque o passado não muda com a tela aberta. Em erro, contexto vazio |
 
 O `useAiConfig` passa pelo `useSecretSettings` interno: a decifragem é
 assíncrona, e um snapshot antigo que termine depois do novo é descartado.
@@ -585,20 +674,53 @@ gravam.
 registro, sugere categoria pelo histórico e pela categoria do banco, e marca
 como cópia, desmarcada, a compra com a mesma data e o mesmo valor de um
 lançamento dos últimos três meses do app ou com o mesmo valor e parcelas de um
-gasto fixo parcelado) e `commitImport` (grava lançamentos, fixos parcelados,
-categorias novas e o registro de cada compra, no mesmo lote). Tipos
-`DraftRow`, `CopyMatch`, `ImportDraft`, `SuggestionSource` e `CommitResult`.
+gasto fixo parcelado; na leitura por imagem recebe também os repetidos entre
+imagens e a origem sugerida de cada compra) e `commitImport` (grava
+lançamentos, fixos parcelados, categorias novas e o registro de cada compra,
+no mesmo lote, com a origem própria da linha quando ela existe; a repetida
+entre imagens desmarcada não vai para o registro). Tipos `DraftRow`,
+`CopyMatch`, `ImportDraft`, `SuggestionSource` e `CommitResult`.
+
+### `services/aiImages.ts`
+
+`readImagesWithAi` (lê as imagens em grupos de 4 e devolve um
+`ParsedStatement` de formato `images`, as origens sugeridas e as imagens sem
+gasto), `findImageRepeats` (comparação exata mais a IA, com o que fica sendo o
+da primeira imagem) e `repeatMatches` (o "repete ..." da revisão). Tipos
+`ImageForAi`, `ImageReadInput`, `ImageReadResult`, `ImageReadProgress` e
+`RepeatsResult`.
 
 ### `services/ai.ts`
 
 `aiSettingsRef`, `DEFAULT_AI_INSTRUCTIONS`, `EMPTY_AI_CONFIG`,
-`openAiSettings`, `saveAiSettings`, `removeAiSettings`, `testAiChain` e
-`categorizeWithAi` (prompt, validação, repetição e prazo). Tipos `AiConfig`,
-`CategorizeInput` e `AiSuggestion`.
+`openAiSettings`, `saveAiSettings`, `removeAiSettings`, `testAiChain`,
+`categorizeWithAi` (prompt, validação, repetição e prazo), `withRetries` e
+`withDeadline` (usados também pela leitura de imagens e pela análise). Tipos
+`AiConfig`, `CategorizeInput` e `AiSuggestion`.
+
+### `services/insights.ts`
+
+`computeInsights(source)` (as métricas do mês: projeção, taxa de poupança,
+parcelas, categorias contra a média, semanas, dias da semana, faixas de
+valor, gastos pequenos, estabelecimentos, recorrentes, histórico),
+`dataSignature` (assinatura dos dados que diz se a análise ficou para trás),
+`budgetSplit` (a regra 50/30/20 com a classificação da IA) e
+`SMALL_EXPENSE_MAX`. Tipos `AnalysisSource`, `HistoryMonth`, `MonthInsights`,
+`CategoryInsight`, `FixedInsight`, `RangeInsight`, `BudgetClassification` e
+`BudgetSplit`. Conta pura: não lê nem grava nada.
+
+### `services/aiAnalysis.ts`
+
+`runAiAnalysis` (prompt, validação, limpeza do texto e escolha dos gráficos),
+`saveAiAnalysis`, `readStoredAnalysis`, `aiAnalysisRef`,
+`loadAnalysisContext`, `availableCharts` e as listas `CHART_KINDS`,
+`ANALYSIS_TONES` e `PRIORITIES`. Tipos `AiAnalysis`, `StoredAnalysis`,
+`AnalysisContext`, `ChartKind`, `AnalysisTone` e `Priority`.
 
 ### `services/aiProviders.ts`
 
-`runCompletion`, `resolveAiChain`, `aiChainUsable`, `chainHealth`,
+`runCompletion` (texto, ou texto e imagens em `ChatPart`, com `timeoutMs`
+opcional), `resolveAiChain`, `aiChainUsable`, `chainHealth`,
 `listModels`, `parseJsonObject`, `providerMessage`, `isProviderError`, as
 classes `AiProviderError` e `AiContentError` e as constantes
 `AI_PROVIDER_LABEL`, `DEFAULT_AI_MODELS`, `AI_MODEL_CATALOG`,
@@ -638,3 +760,7 @@ classes `AiProviderError` e `AiContentError` e as constantes
 | `purchaseImportKey`, `installmentImportKey`, `occurrences` | `utils/statement.ts` | chaves que impedem a mesma compra de entrar duas vezes |
 | `merchantKey`, `merchantHead`, `tidyTitle` | `utils/statement.ts` | estabelecimento para comparar com o histórico; descrição legível sem IA |
 | `readZip`, `isZip`, `zipNeedsPassword`, `crc32` | `utils/zip.ts` | ZIP guardado ou deflate, com a criptografia tradicional e a senha do usuário |
+| `listZipNames` | `utils/zip.ts` | nomes das entradas do ZIP, sem descompactar (para saber se é fatura ou imagens) |
+| `isImageFile`, `isImageName`, `zipContent`, `readZipImages` | `utils/images.ts` | o anexo é imagem; o ZIP tem CSV, imagens ou nada (sem o lixo `__MACOSX`); as imagens de dentro do ZIP |
+| `shrinkImage`, `blobToBase64` | `utils/images.ts` | JPEG de no máximo 1600 px respeitando a rotação da foto; conteúdo em base64 para o provedor |
+| `niceStep`, `coord`, `axisTicks(max)` | `utils/chart.ts` | passo redondo do eixo, coordenada sem casas demais e as marcas do eixo y (usados pelo `PlanChart` e pelos gráficos da análise) |

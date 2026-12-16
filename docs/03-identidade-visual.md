@@ -94,6 +94,40 @@ neutro deixa claro qual linha é a história e qual é o pano de fundo.
 
 Sem rendimento as duas linhas seriam a mesma, e só a do saldo aparece.
 
+### Gráficos da Análise de IA
+
+Os gráficos da subaba Análise de IA seguem a mesma ideia, com a cor escolhida
+pela função da série e nunca pela posição:
+
+- **ouro** (`--gold`) é a série do mês;
+- **grafite** (`--chart-context`, o mesmo `#8d93a0` do total depositado) é o
+  contexto: mês anterior, renda, ideal, média;
+- **terracota** (`--danger`) é o excesso (categoria acima do ideal ou da
+  média, sobra negativa);
+- as três **cores categóricas** só aparecem na barra segmentada da renda
+  (necessidades, desejos e poupança; fixos, variáveis e guardado), em ordem
+  fixa.
+
+As categóricas foram validadas com o validador de paleta da skill de
+visualização de dados contra o `--surface` (`#060606`): faixa de
+luminosidade, croma mínimo, separação para os três tipos de daltonismo,
+separação para visão normal e contraste, todos aprovados. O ouro contra o
+grafite passou na separação para daltonismo e para visão normal. Trocar
+qualquer um desses valores pede rodar o validador de novo.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--chart-context` | `var(--chart-deposit)` | série de contexto (mês anterior, renda, ideal) |
+| `--chart-cat-1` | `#b8952b` | primeira parte da barra segmentada (ouro escurecido) |
+| `--chart-cat-2` | `#9a7fd6` | segunda parte (violeta) |
+| `--chart-cat-3` | `#c4834a` | terceira parte (cobre) |
+
+Cada forma recebe a cor por uma classe de tom, que só define a variável
+`--series` (`.t-base`, `.t-context`, `.t-over`, `.t-cat1`, `.t-cat2`,
+`.t-cat3`); a barra, a linha, o marcador e a amostra da legenda leem
+`var(--series)`. O texto (valores, rótulos, legenda) fica sempre nas cores de
+texto, e a cor da série vai só na marca ao lado dele.
+
 ### Texto
 
 | Token | Valor | Uso |
@@ -203,7 +237,7 @@ Quem participa do sistema está na regra agrupada no topo do `styles.css`:
 `.frame`, `.btn`, `.mini-btn`, `.chip`, `.card`, `.field`, `.badge`,
 `.status-frame`, `.form-error`, `.section-totals`, `.subtab`, `.icon-option`,
 `.color-swatch`, `.check-box`, `.plan-kind-option`, `.plan-collapse`,
-`.file-drop`, `.ai-model`, `.ai-inherit` e `.modal`.
+`.file-drop`, `.ai-model`, `.ai-inherit`, `.image-tile` e `.modal`.
 
 `clip-path` também recorta **descendente `position: fixed`**. Por isso um modal
 nunca pode ser renderizado dentro de um `.card`: ele apareceria cortado pelos
@@ -260,13 +294,29 @@ borda própria. Ver [04-componentes-e-telas.md](04-componentes-e-telas.md).
 | Marca | `.brand-mark` (via `BrandMark`) | `.big` (login e abertura) |
 | Barra de progresso | `.progress` mais `.progress-fill` | `.over` no preenchimento troca para o gradiente terracota. Com faixas (resumo do mês), `.progress-fill.gold` e `.progress-fill.silver` dividem a barra e o excesso vira `.progress.over`, um contorno terracota no trilho, porque as duas cores são a legenda e não podem sumir |
 | Legenda de cor | `.legend-item` mais `.legend-dot` | `.gold` e `.silver`; vive dentro da `.summary-detail`, a linha de detalhe do resumo do mês |
+| Subabas das Estatísticas | `.subtabs.stats-tabs` | duas `.subtab` (Estatísticas básicas e Análise de IA) logo abaixo do cabeçalho do mês |
+| Bandeja de imagens | `.image-tray` | `.image-tray-head`, `.image-tray-title`, `.image-tray-count`, `.image-tray-notice` (aviso do limite), `.image-grid` (colunas de no mínimo 80px, três em 360px), `.image-tray-actions` |
+| Miniatura de imagem | `.image-tile` (moldura do sistema `.frame`) | `.selected` (moldura e miolo de ouro); `.image-pick` (a imagem é o botão de marcar), `.image-order` (número no envio), `.image-remove` (X dentro do chanfro), `.image-name` |
+| Linha da revisão de imagens | `.review-image` | "imagem N" ao lado da data; `.review-value-edit` (valor editável, `.missing` com moldura terracota quando é zero), `.field.review-date` e `.field.review-origin` |
+| Cabeçalho da análise | `.analysis-head` | `.analysis-actions` (gerar, atualizar ou refazer), `.analysis-ai-off` (IA sem configuração) |
+| Indicadores da análise | `.totals-grid.analysis-kpis` | `.kpi-sub` (linha de apoio de cada indicador) |
+| Resumo da análise | `.analysis-summary` | `.tone-alerta` troca a moldura para terracota; `.analysis-summary-head` e `.analysis-text` (até 70 caracteres por linha) |
+| Selo do tom | `.badge.tone-*` | `.tone-neutro` (neutro), `.tone-atencao` (cobre), `.tone-alerta` (terracota); o positivo usa o selo padrão. Sempre com a palavra |
+| Lista da análise | `.analysis-list` | `.analysis-marker` (losango de 8px na cor do tom), `.analysis-number` (posição da recomendação), `.analysis-meta` com `.badge.priority-media`, `.badge.priority-baixa` e `.badge.confidence`, `.analysis-saving`, `.analysis-basis`, `.analysis-value` |
+| Card de gráfico da análise | `.card.analysis-chart` | `.analysis-chart-head` (título e "Ver tabela"), `.analysis-caption` (comentário da IA), `.analysis-chart-note` (nota do app) |
+| Barras da análise | `.ac-bars` | `.diverging` (zero no meio); `.ac-bar-head`, `.ac-bar-label`, `.ac-bar-value`, `.ac-bar-sub`, `.ac-bar-track` (`.center` no divergente), `.ac-bar-fill`, `.ac-bar-ref` (marca do ideal) |
+| Barra segmentada | `.ac-segments` | `.ac-segment` (2px de folga entre partes), `.ac-segment-label` (percentual quando a parte tem 13% ou mais), `.rest` (sobra) |
+| Colunas da análise | `.plan-chart` mais `.ac-columns` | `.ac-col-groups`, `.ac-col-group` (`.active` com o fundo `--chart-balance-wash`), `.ac-col`, `.ac-ref-line` (referência tracejada), `.ac-col-x` (rótulos) |
+| Legenda da análise | `.ac-legend` | `.list` (uma parte por linha), `.legend-swatch` (quadrado da série), `.legend-ref` (traço da referência), `.legend-line` com `.dashed` |
+| Tabela do gráfico | `.ac-table-wrap` mais `.ac-table` | continua tabela em 360px (as tabelas comuns viram blocos abaixo de 560px) |
+| Texto só para leitor de tela | `.visually-hidden` | |
 | Valor editável | `.money-cell` | `.muted`, `.text-cell` |
 | Status | `.status-frame` mais `.status-select` | classes `.st-*` da tabela abaixo |
 | Caixa de erro | `.form-error` | moldura terracota |
 | Mensagem de sucesso | `.flash` | ouro |
 | Modal | `.modal-backdrop`, `.modal`, `.modal-body`, `.modal-actions` | `.modal-form` para formulário |
 | Texto de apoio do card | `.card-hint` | |
-| Modo da tela Adicionar | `.subtabs.add-mode` | as mesmas `.subtab` do histórico, coladas no título: "Lançar à mão" à esquerda, "Importar fatura" à direita |
+| Modo da tela Adicionar | `.subtabs.add-mode` | as mesmas `.subtab` do histórico, coladas no título: "Lançar à mão" à esquerda, "Importar gastos" à direita |
 | Área de anexo da fatura | `.file-drop` | moldura tracejada (o sinal do chip "+ categoria"), com o input de arquivo invisível cobrindo a peça; `.dragging` e o hover trocam para ouro pleno, `.busy` apaga |
 | Senha do ZIP | `.zip-password` | campo e botão em grade, com a mensagem em cima |
 | Liga e desliga a IA da importação | `.plan-check.ai-toggle` | `.off` quando a IA não está configurada |
@@ -325,6 +375,9 @@ contando no orçamento.
   significa "selecionado ou principal" (botão primário, chip selecionado, data
   personalizada); peça vazada é o estado neutro.
 - **Terracota (`--danger`) é pendência, erro ou excesso**, nunca decoração.
+- **Na Análise de IA o tom tem quatro graus**: positivo em ouro, neutro em
+  grafite, atenção em cobre (`--oc-copper`) e alerta em terracota. A cor
+  acompanha sempre a palavra do tom ou o título do item, nunca fala sozinha.
 - **Edição no lugar**: valores e nomes viram campo ao toque (`EditableMoney`,
   `EditableText`), com sublinhado tracejado em ouro sinalizando que dá para
   editar. Salvam no `blur` ou no Enter e cancelam no Escape.
@@ -368,8 +421,12 @@ Em uso hoje: `Wallet`, `Plus`, `BarChart3`, `Banknote`, `Settings`,
 `ChevronUp`, `ChevronDown`, `Search`, `SlidersHorizontal`, `ListChecks`,
 `Check`, `Trash2` (excluir planejamento), `PiggyBank` (aba Planejamento e selo
 do gasto fixo de planejamento), `Coins` ("quanto vou juntar"), `Target`
-("quanto guardar por mês"), `Sparkles` (botão e tela de IA), `FileUp`
-(importar fatura e área de anexo), `PenLine` (lançar à mão), `KeyRound` (credenciais e chave herdada), e os glifos de
+("quanto guardar por mês"), `Sparkles` (botão e tela de IA, subaba Análise de
+IA, leitura de imagens e gerar análise), `FileUp` (importar gastos e área de
+anexo), `ImagePlus` (bandeja de imagens), `Images` (notas da leitura de imagens
+na revisão), `BarChart3` (subaba Estatísticas básicas), `RefreshCw` (atualizar ou
+refazer a análise), `PenLine` (lançar à mão), `KeyRound` (credenciais e chave
+herdada), e os glifos de
 origem `QrCode` (Pix), `ArrowLeftRight` (transferência), `CreditCard` (cartão),
 `Banknote` (dinheiro), `TrendingUp` (investimento), `CalendarSync` (débito
 automático) e `Barcode` (boleto).

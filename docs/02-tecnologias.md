@@ -16,8 +16,9 @@
 
 Não usamos: framework de CSS, biblioteca de componentes, router, gerenciador de
 estado global, camada de i18n, biblioteca de datas, biblioteca de formulários,
-suíte de testes, biblioteca de CSV ou de ZIP, SDK de provedor de IA. Cada ausência é deliberada: o app é pequeno e o custo de manter
-essas camadas seria maior que o ganho.
+suíte de testes, biblioteca de CSV ou de ZIP, SDK de provedor de IA,
+biblioteca de gráficos. Cada ausência é deliberada: o app é pequeno e o custo
+de manter essas camadas seria maior que o ganho.
 
 ## 2.2 Dependências
 
@@ -43,13 +44,15 @@ Desenvolvimento (`devDependencies`):
 Antes de adicionar qualquer dependência, verifique se a plataforma já resolve:
 `Intl.NumberFormat` e `Intl.DateTimeFormat` cobrem moeda e datas, a Web Crypto
 API cobre hash, cifra e derivação de chave (PBKDF2), `DecompressionStream`
-cobre o deflate do ZIP e `fetch` cobre as APIs dos provedores de IA.
+cobre o deflate do ZIP, `createImageBitmap` e canvas reduzem as imagens de
+gastos antes do envio, `fetch` cobre as APIs dos provedores de IA, e os
+gráficos (planejamento e Análise de IA) são SVG e HTML desenhados à mão.
 
 ### Serviços externos
 
 | Serviço | Para que | Como é chamado |
 |---|---|---|
-| Provedores de IA (Anthropic, OpenAI, Google Gemini, Ollama) | organizar a fatura importada | `fetch` direto do navegador, sem SDK (ver [11-importacao-e-ia.md](11-importacao-e-ia.md), seção 11.7) |
+| Provedores de IA (Anthropic, OpenAI, Google Gemini, Ollama) | organizar os gastos importados, ler imagens de gastos e escrever a análise do mês | `fetch` direto do navegador, sem SDK (ver [11-importacao-e-ia.md](11-importacao-e-ia.md), seção 11.7, e [12-analise-de-ia.md](12-analise-de-ia.md)) |
 
 O service worker não intercepta essas chamadas: só o app shell e as fontes
 estão no cache.

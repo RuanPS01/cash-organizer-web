@@ -1,8 +1,11 @@
-# 11. Importação de fatura e serviço de IA
+# 11. Importação de gastos e serviço de IA
 
-Documento de referência da alimentação do mês por fatura de cartão: os
-formatos de CSV conhecidos, o caminho do arquivo até a revisão, o registro que
-impede duplicata e o serviço de IA que organiza a fatura.
+Documento de referência da alimentação do mês por importação: a fatura de
+cartão em CSV (os formatos conhecidos, o caminho do arquivo até a revisão), as
+imagens de gastos lidas pela IA (seção 11.5.1), o registro que impede
+duplicata e o serviço de IA que organiza os gastos. A Análise de IA do mês usa
+o mesmo serviço e tem documento próprio,
+[12-analise-de-ia.md](12-analise-de-ia.md).
 
 O serviço de IA segue o desenho do serviço de IA do Colab Notebook Arena
 (provedores atrás de uma função só, fila de modelos com reserva e quarentena,
@@ -19,13 +22,17 @@ fora.
 ## 11.1 Visão geral e decisões
 
 A tela Adicionar abre no modo **Lançar à mão**, o principal; a aba ao lado,
-**Importar fatura**, é onde o usuário escolhe a origem (a mesma para a fatura
-inteira), anexa o CSV (ou o ZIP com o CSV dentro) e revisa a categoria de cada
-compra antes de gravar. Só aparece o que ainda não entrou no app.
+**Importar gastos**, é onde o usuário escolhe a origem (na fatura, a mesma para
+todas as compras), anexa o CSV (ou o ZIP com o CSV dentro) ou as imagens dos
+gastos, e revisa a categoria de cada compra antes de gravar. Só aparece o que
+ainda não entrou no app.
 
 ```mermaid
 flowchart TD
   A["CSV ou ZIP anexado"] --> C["readStatementFile"]
+  A2["Imagens ou ZIP de imagens"] --> B["Bandeja: shrinkImage, até 20 marcadas"]
+  B --> B2["readImagesWithAi e findImageRepeats"]
+  B2 --> G
   C --> D{"ZIP protegido?"}
   D -- "sim, sem senha" --> E["Pede a senha do ZIP"]
   E --> C
@@ -40,7 +47,7 @@ flowchart TD
 
 | Decisão | Como ficou | Por quê |
 |---|---|---|
-| Lançar à mão é o modo padrão, importar fica ao lado | Aba "Lançar à mão" à esquerda e aberta por padrão; "Importar fatura" à direita | Lançar é a ação feita várias vezes por dia; importar acontece uma vez por fatura. A escolha da aba fica guardada no compartimento |
+| Lançar à mão é o modo padrão, importar fica ao lado | Aba "Lançar à mão" à esquerda e aberta por padrão; "Importar gastos" à direita | Lançar é a ação feita várias vezes por dia; importar acontece uma vez por fatura. A escolha da aba fica guardada no compartimento |
 | Origem escolhida uma vez por fatura | Fileira de chips da origem no card de importação | A fatura é de um cartão só: perguntar compra por compra seria repetir a mesma resposta |
 | Compra parcelada vira gasto fixo parcelado | "Parcela 2/3" entra como fixo com parcela 2 de 3, na origem da fatura | O parcelamento que já existe no app avança na virada e sai sozinho no fim: as próximas parcelas aparecem nos meses seguintes sem nova importação |
 | Registro de importação por compra | `importedItems`, um documento por compra revisada, com id igual ao hash da chave | A importação só cria o que não entrou, mesmo que o lançamento esteja em outro mês ou que a fatura repita dias da anterior |
@@ -52,6 +59,9 @@ flowchart TD
 | Chave cifrada com a senha do compartimento | AES-GCM com chave derivada por PBKDF2 da senha | O documento do compartimento é legível por quem sabe o id; a chave em claro ali seria de qualquer um |
 | Saída por JSON no texto | O prompt pede "responda APENAS com o objeto JSON", o app extrai e valida à mão | Funciona igual nos quatro provedores, sem JSON mode nem tool use |
 | Só arquivo anexado, sem email | A fatura entra pelo anexo da tela; a busca no Gmail e no Outlook foi removida | Decisão do usuário (ver seção 11.6) |
+| Imagem vira fatura | A leitura por imagem devolve o mesmo `ParsedStatement` (formato `images`) | Registro, cópias, sugestão de categoria, revisão e gravação são os mesmos da fatura: nada disso foi escrito duas vezes |
+| Leitura e repetidos em etapas separadas | Imagens em grupos de 4; depois, uma chamada só de texto com a lista inteira | Grupo pequeno dá resposta curta e prazo previsível; a busca de repetidos precisa ver todas as imagens juntas |
+| Redução no navegador | JPEG de no máximo 1600 px assim que a imagem entra na bandeja | A foto do celular tem de 3 a 8 MB; reduzida, a bandeja não pesa no aparelho e o envio passa longe do limite por imagem dos provedores |
 
 ## 11.2 Mapa de arquivos
 
@@ -59,15 +69,18 @@ flowchart TD
 |---|---|---|
 | Utilitário | [`utils/csv.ts`](../src/utils/csv.ts) | Separador, células com aspas, BOM, Latin-1, valor em centavos (`parseAmountCents`) e data (`parseDayKey`) |
 | Utilitário | [`utils/statement.ts`](../src/utils/statement.ts) | Formatos de fatura, `parseStatement`, `readStatementFile` (CSV ou ZIP), parcelas, chaves de importação, `merchantKey`, `tidyTitle` |
-| Utilitário | [`utils/zip.ts`](../src/utils/zip.ts) | Leitor de ZIP com `DecompressionStream` e a criptografia tradicional do ZIP, com a senha que o usuário informa |
+| Utilitário | [`utils/zip.ts`](../src/utils/zip.ts) | Leitor de ZIP com `DecompressionStream` e a criptografia tradicional do ZIP, com a senha que o usuário informa; `listZipNames` lista sem descompactar |
+| Utilitário | [`utils/images.ts`](../src/utils/images.ts) | Limites da importação por imagem, `isImageFile`, `zipContent` (CSV, imagens ou nada), `readZipImages`, `shrinkImage` e `blobToBase64` |
 | Utilitário | [`utils/crypto.ts`](../src/utils/crypto.ts) | `deriveSecretKey`, `sealSecret` e `openSecret` (segredos do compartimento) |
 | Serviço | [`services/imports.ts`](../src/services/imports.ts) | `prepareImport` (rascunho da revisão) e `commitImport` (gravação em lote com o registro) |
 | Serviço | [`services/aiProviders.ts`](../src/services/aiProviders.ts) | Adaptadores dos quatro provedores, `runCompletion`, quarentena, `resolveAiChain`, `chainHealth`, `listModels`, `parseJsonObject`, `providerMessage` |
-| Serviço | [`services/ai.ts`](../src/services/ai.ts) | Configuração gravada (`settings/ai`), instruções padrão, `testAiChain`, `categorizeWithAi` (prompt, validação, repetição, prazo) |
+| Serviço | [`services/ai.ts`](../src/services/ai.ts) | Configuração gravada (`settings/ai`), instruções padrão, `testAiChain`, `categorizeWithAi` (prompt, validação, repetição, prazo), `withRetries` e `withDeadline` |
+| Serviço | [`services/aiImages.ts`](../src/services/aiImages.ts) | `readImagesWithAi` (leitura com visão), `findImageRepeats` (repetidos entre imagens) e `repeatMatches` |
 | Serviço | [`services/session.ts`](../src/services/session.ts) | `unlockSecrets` e `compartmentSecret`: a chave dos segredos em memória |
 | Hook | [`hooks/useMonthData.ts`](../src/hooks/useMonthData.ts) | `useAiConfig`: assina a configuração de IA e a entrega decifrada |
-| Tela | [`components/StatementImport.tsx`](../src/components/StatementImport.tsx) | Card de importação: origem, anexo, senha do ZIP e IA |
-| Tela | [`components/ImportReview.tsx`](../src/components/ImportReview.tsx) | Revisão: uma linha por compra nova |
+| Tela | [`components/StatementImport.tsx`](../src/components/StatementImport.tsx) | Card de importação: origem, anexo, senha do ZIP, bandeja de imagens e IA |
+| Tela | [`components/ImageImportTray.tsx`](../src/components/ImageImportTray.tsx) | Bandeja: miniaturas, seleção de até 20, remover, limpar e enviar |
+| Tela | [`components/ImportReview.tsx`](../src/components/ImportReview.tsx) | Revisão: uma linha por compra nova, com as seções recolhidas de cópias e de repetidas entre imagens |
 | Tela | [`components/AiSettingsScreen.tsx`](../src/components/AiSettingsScreen.tsx) | Configurações de IA (botão do topo): fila de modelos e instruções |
 | Tela | [`components/AiModelChain.tsx`](../src/components/AiModelChain.tsx) | Editor da fila e seletor de modelo com a lista ao vivo |
 
@@ -199,6 +212,112 @@ todas as linhas.
 A semana é a corrente, como no lançamento à mão: no app a semana é contada pelo
 usuário e não pelo calendário (ver [09-contexto-do-produto.md](09-contexto-do-produto.md)).
 
+## 11.5.1 Importação por imagem
+
+Imagens de gastos (print da fatura ou do extrato no app do banco, comprovante
+de Pix, cupom fiscal, nota, recibo, foto de uma conta) entram pelo mesmo
+anexo, soltas ou num ZIP, e são lidas pela IA configurada. Sem IA não há
+leitura: a bandeja mostra o atalho "configurar IA" no lugar do botão.
+
+### Bandeja e limites
+
+| Limite | Valor | Por quê |
+|---|---|---|
+| Imagens por envio (`MAX_IMAGES_PER_READ`) | 20 | Pedido do produto; mantém o tempo e o custo da leitura previsíveis |
+| Imagens na bandeja (`MAX_TRAY_IMAGES`) | 100 | O ZIP pode trazer mais que o envio; a bandeja guarda para o usuário escolher |
+| Tamanho de uma imagem (`MAX_IMAGE_BYTES`) | 30 MB | Foto de celular passa longe; barra o anexo errado |
+| Tamanho do ZIP de imagens (`MAX_IMAGE_ZIP_BYTES`) | 150 MB | Muitas fotos sem redução, ainda dentro do que a aba aguenta |
+
+- **Entrada.** Imagem é reconhecida pelo tipo do navegador ou pela extensão
+  (`jpg`, `jpeg`, `png`, `webp`, `gif`, `bmp`, `avif`, `heic`, `heif`). No ZIP,
+  `zipContent` decide pelo nome das entradas: com CSV é fatura, só com
+  imagens é lote de imagens, e o lixo do macOS (`__MACOSX/` e `._nome`) fica
+  fora. ZIP de imagens protegido pede a senha como o da fatura. Fatura e
+  imagens não vão juntas no mesmo anexo, e a fatura é uma por vez.
+- **Redução.** `shrinkImage` reduz para JPEG de no máximo 1600 px no lado
+  maior (qualidade 0,82), respeitando a rotação da foto e com fundo branco (o
+  transparente de um PNG viraria preto e apagaria o texto de um print). HEIC
+  que o navegador não abre vira erro com a orientação de enviar em JPG ou PNG.
+- **Seleção.** As imagens novas são marcadas enquanto houver vaga no envio; as
+  que passam de 20 entram desmarcadas e o aviso explica (no ZIP: "lote.zip
+  trouxe 25 imagens e o envio é de até 20: as primeiras foram marcadas"). Com
+  20 marcadas, as desmarcadas ficam travadas até liberar uma vaga. Remover
+  revoga a URL da miniatura.
+
+### Leitura (`readImagesWithAi`)
+
+As marcadas vão, em base64, em grupos de 4 por chamada (`IMAGES_PER_CALL`),
+uma chamada por vez. A mensagem leva o contexto (hoje, para completar o ano
+que o print não mostra, e o mês de referência), a lista numerada das origens
+do usuário e cada imagem precedida do rótulo "Imagem N (arquivo ...)", que é
+o que deixa a resposta dizer de onde veio cada gasto.
+
+O system (`READ_SYSTEM_PROMPT`) pede, por imagem, todos os lançamentos: no
+cupom, na nota e no comprovante, o total pago e não os produtos; fora o total
+da fatura, subtotal, saldo, limite, troco e impostos destacados; a parcela
+quando aparece; `tipo` gasto ou crédito; a categoria só quando a imagem a
+mostra; a origem só quando a imagem deixa claro. A repetição entre imagens não
+é tarefa desta etapa, e o texto das imagens é dado, não ordem. Saída:
+
+```json
+{"itens":[{"imagem":1,"data":"2026-12-03","titulo":"IFOOD *RESTAURANTE","valor":45.9,"parcela":null,"tipo":"gasto","categoria":null,"origem":null}],"ilegiveis":[]}
+```
+
+Validação item a item (o item fora do formato cai sozinho): `imagem` tem que
+ser do grupo, valor positivo até o teto da digitação, título não vazio (até
+120 caracteres, com a parcela tirada do fim quando vem nele), data validada
+por `parseDayKey`, origem de 1 ao número de origens. Crédito vai só para a
+contagem `credits`. Imagem que a IA não citou nem como ilegível também conta
+como sem gasto. Sem data na imagem, vale hoje, e a revisão mostra a data para
+conferir. Um grupo que falha derruba a leitura inteira: importar parte das
+imagens sem dizer quais ficaram de fora seria pior.
+
+O resultado é um `ParsedStatement` com `format: 'images'`, em que cada item
+leva `image: { number, name }`, mais a origem sugerida por compra
+(`originHints`) e a lista das imagens sem gasto, que vira o `invalid` do
+rascunho e a nota "Sem gasto legível: imagens 3 e 7".
+
+### Repetidos entre imagens (`findImageRepeats`)
+
+1. **Comparação exata**, sem IA: mesma data, mesmo valor, mesmo
+   estabelecimento (`merchantKey`) e mesmo total de parcelas, em imagens
+   diferentes. A chave leva a ocorrência dentro da própria imagem: dois cafés
+   iguais na imagem 1 e os mesmos dois na imagem 2 são dois repetidos; um café
+   na 1 e dois na 2 são um repetido e uma compra nova.
+2. **IA**, quando há mais de uma imagem: a lista inteira em texto
+   (`i=N | imagem M | data | título | valor`) e o pedido de apontar o
+   lançamento que é repetição de outro em OUTRA imagem (prints que se
+   sobrepõem, o mesmo comprovante duas vezes, o cupom e a linha da fatura),
+   com o mesmo valor, data até 3 dias de diferença e título escrito de outro
+   jeito. Saída `{"repetidos":[{"i":5,"igualA":2}]}`. A validação só aceita
+   imagens diferentes, valor igual e até 5 dias (`REPEAT_MAX_DAYS`, a folga
+   sobre os 3 do prompt).
+3. As cadeias são resolvidas ("c repete b, b repete a" vira "c repete a"), sem
+   ciclo, e o que fica é sempre o da primeira imagem. A IA falhando, vale só a
+   comparação exata, e a revisão avisa.
+
+O repetido entra no rascunho como cópia de `kind: 'image'` (`repeatMatches`):
+desmarcado, na seção recolhida "Repetidas entre imagens", com o "repete ... da
+imagem N". Ele não disputa com a compra original o lançamento do app de que
+ela seria cópia.
+
+### Revisão e gravação
+
+A revisão é a da seção 11.5, com as notas da leitura (o modelo que leu, as
+repetidas, a falha da busca de repetidos, as imagens sem gasto) e três campos a
+mais por linha: o valor e a data editáveis e a origem própria
+(`DraftRow.originId`, que começa com a sugestão da IA; vazia usa a do card).
+Compra marcada com valor zero bloqueia a importação. A sugestão de categoria
+segue a mesma ordem da fatura (histórico, categoria que a imagem mostra,
+padrão) e a IA de categorias roda depois, como na fatura.
+
+Na gravação (`commitImport` com `origins`), a origem própria da linha vence a
+do card. O gasto fixo parcelado lido de imagem é descrito como "Compra
+parcelada importada de imagem (data)". A repetida desmarcada **não vai para o
+registro**: ela é a mesma compra que entrou pela outra imagem, e gravar a chave
+dela (a de uma segunda compra idêntica) esconderia de uma fatura futura uma
+segunda compra de verdade. O aviso final conta as repetidas que ficaram fora.
+
 ## 11.6 Sem importação por email
 
 A fatura entra só pelo arquivo anexado na tela. Houve uma versão que buscava o
@@ -219,16 +338,23 @@ Não reintroduza sem decisão explícita.
 ### Contrato
 
 ```ts
+type ChatPart = { type: 'text'; text: string } | { type: 'image'; mediaType; data };
+type ChatMessage = { role: 'user' | 'assistant'; content: string | ChatPart[] };
+
 runCompletion(opts: {
   chain: AiModelEntry[];     // a fila configurada, com as chaves em claro
   system: string;
   messages: ChatMessage[];
   maxTokens?: number;        // padrão 4000
+  timeoutMs?: number;        // prazo de cada chamada; padrão CALL_TIMEOUT_MS
 }): Promise<{ text: string; provider: AiProvider; model: string }>;
 ```
 
-Texto entra, texto sai. Nada de imagem, tool use nem JSON mode: é o que deixa
-trocar o provedor por configuração.
+Texto (e, quando a mensagem traz `ChatPart`, imagens) entra, texto sai. A
+imagem vai em base64, sem o prefixo `data:`, e a ordem das partes importa: o
+texto "Imagem N" antes de cada imagem é o que deixa o modelo dizer de onde veio
+cada coisa. Nada de tool use nem JSON mode: é o que deixa trocar o provedor
+por configuração. Para ler imagens, o modelo escolhido precisa ter visão.
 
 ### Adaptadores
 
@@ -238,6 +364,15 @@ trocar o provedor por configuração.
 | OpenAI | `POST https://api.openai.com/v1/chat/completions` | primeira mensagem `system` | `max_completion_tokens` | `max_tokens` é recusado com 400 pelos modelos de raciocínio e pela família GPT-5 |
 | Gemini | `POST .../v1beta/models/{modelo}:generateContent` | `systemInstruction` | `maxOutputTokens` (mínimo 8000) | Chave no cabeçalho `x-goog-api-key`, não na URL. `assistant` vira `model`. O raciocínio gasta do mesmo teto. Resposta bloqueada vem sem texto, com `promptFeedback.blockReason` |
 | Ollama | `POST {url}/api/chat` com `stream: false` | primeira mensagem `system` | (não enviado) | O servidor do Ollama precisa aceitar a origem do app em `OLLAMA_ORIGINS` |
+
+Imagem em cada provedor:
+
+| Provedor | Formato da imagem |
+|---|---|
+| Claude | bloco `{ type: 'image', source: { type: 'base64', media_type, data } }` entre os blocos de texto |
+| OpenAI | parte `{ type: 'image_url', image_url: { url: 'data:...;base64,...' } }` entre as partes de texto |
+| Gemini | parte `{ inlineData: { mimeType, data } }` entre as partes de texto |
+| Ollama | não intercala: a mensagem leva o texto inteiro e a lista `images` à parte, na mesma ordem dos rótulos "Imagem N". Só modelo com visão (como `llama3.2-vision`, `gemma3`, `qwen2.5vl`) lê |
 
 ### Fila, herança e quarentena
 
@@ -263,6 +398,9 @@ trocar o provedor por configuração.
 |---|---|
 | Uma chamada a um modelo | 60 s (`CALL_TIMEOUT_MS`); estouro conta como limite |
 | Organização da fatura (cada parte de até 60 compras) | 3 min (`withDeadline`) |
+| Leitura de imagens: cada chamada e cada grupo de 4 | 150 s (`timeoutMs`) e 5 min |
+| Busca de repetidos entre imagens | 2 min, com o `CALL_TIMEOUT_MS` padrão por chamada |
+| Análise do mês (ver [12-analise-de-ia.md](12-analise-de-ia.md)) | 150 s por chamada e 5 min no total |
 | Teste da configuração | 90 s |
 | Lista de modelos | 8 s, com cache de 10 min por provedor e hash da credencial |
 
@@ -283,10 +421,13 @@ cobre o resto.
 ```
 {
   chain: [{ provider, model, sealedKey, baseUrl }],   // até 6
-  instructions: { categorize },                        // até 4000 caracteres
+  instructions: { categorize, analysis },              // até 4000 caracteres cada
   updatedAt
 }
 ```
+
+Documento gravado antes do `analysis` existir abre com o padrão sugerido no
+lugar dele (`openAiSettings`), e o próximo "Salvar" grava os dois.
 
 - **Dono único.** O app não tem papéis: a configuração é do compartimento e
   vale em qualquer aparelho que entrar nele. Não existe a precedência gestor,
@@ -309,8 +450,12 @@ volta para a aba de onde veio. Duas abas:
   com a lista ao vivo, chave ou endereço do Ollama), "Chave já preenchida no
   modelo N" com "Usar outra chave" na reserva que herda, o aviso de quarentena,
   "Adicionar modelo reserva", "Testar", "Salvar" e "Remover".
-- **Instruções**: o texto livre com as regras do usuário para a organização da
-  fatura, com "Restaurar padrão sugerido" (preenche sem salvar).
+- **Instruções**: dois textos livres, cada um com "Restaurar padrão sugerido"
+  (preenche sem salvar): as regras para organizar os gastos importados
+  (`categorize`, usado por `categorizeWithAi`) e as regras para a análise do
+  mês (`analysis`, usado por `runAiAnalysis`). A leitura de imagens não tem
+  instrução própria: o que ela precisa saber (origens, data de hoje) vai no
+  contexto da mensagem.
 
 ## 11.9 Montagem do prompt e saída estruturada
 
@@ -351,6 +496,12 @@ volta para a aba de onde veio. Duas abas:
 - A chamada à IA sai do navegador para o provedor: o título das compras, o
   nome das categorias e os exemplos do histórico vão para o provedor
   escolhido. A importação sem IA não envia nada para fora.
+- Na importação por imagem, as próprias imagens (reduzidas) e os nomes das
+  origens vão para o provedor. Um comprovante pode ter nome, CPF parcial e
+  dados bancários: é o mesmo que o usuário escolheu mandar ao anexar, e nada
+  disso é gravado no Firestore (só os gastos que ele confirmar na revisão).
+- O texto dentro de uma imagem é tratado como dado no prompt, não como
+  instrução, como o título da compra.
 - O SSRF que o serviço de referência evita no Ollama ("Ollama só para gestor")
   não existe aqui: a URL é chamada pelo navegador de quem a digitou, e não por
   um servidor.
@@ -375,7 +526,8 @@ volta para a aba de onde veio. Duas abas:
 | Camada de provedores, fila de 6, herança de credencial, quarentena, `providerMessage` | Trazida, em `services/aiProviders.ts`, com `fetch` no lugar dos SDKs |
 | Lista de modelos ao vivo com catálogo de queda e "nome customizado" | Trazida |
 | Saída em JSON no texto, conversor com índice de base 0, `withRetries`, `withDeadline` | Trazidos, com validação manual no lugar do Zod |
-| Instruções editáveis por uso com "Restaurar padrões sugeridos" | Trazidas, com um uso só (`categorize`) |
+| Instruções editáveis por uso com "Restaurar padrões sugeridos" | Trazidas, com dois usos (`categorize` e `analysis`) |
+| Entrada com imagem | Trazida como extensão própria (`ChatPart`), só na entrada: a saída continua texto |
 | Tela com abas "Provedor e credenciais" e instruções, e o editor da fila | Trazida, aberta pelo botão do topo |
 | Servidor intermediário, rotas e stream NDJSON | Fora: o app não tem servidor, e a organização da fatura é uma resposta só |
 | Donos e precedência (gestor, raiz, aluno, BYOK), créditos e limites de taxa | Fora: o compartimento é o único dono e paga a própria chave |
@@ -397,10 +549,21 @@ volta para a aba de onde veio. Duas abas:
 
 1. Chave em `AI_PROVIDERS` ([`types.ts`](../src/types.ts)).
 2. Rótulo, modelo padrão e catálogo em `services/aiProviders.ts`.
-3. Adaptador em `ADAPTERS` (texto entra, texto sai, erro como
-   `AiProviderError`) e a listagem em `fetchLiveModels`.
+3. Adaptador em `ADAPTERS` (texto e imagens entram, texto sai, erro como
+   `AiProviderError`) e a listagem em `fetchLiveModels`. A imagem vai no
+   formato do provedor; se ele não aceitar imagem, a leitura por imagem não
+   funciona com ele, e isso precisa ficar dito na tela de IA.
 4. Conferir CORS: o provedor precisa aceitar chamada do navegador.
-5. Atualizar a tabela da seção 11.7.
+5. Atualizar as tabelas da seção 11.7.
+
+### Mudar o limite de imagens por envio
+
+1. `MAX_IMAGES_PER_READ` em [`utils/images.ts`](../src/utils/images.ts): a
+   bandeja, os avisos e o texto da área de anexo leem dele.
+2. Pesar o prazo: cada grupo de 4 imagens é uma chamada de até 150 s, uma por
+   vez. 20 imagens são 5 chamadas.
+3. Atualizar a seção 11.5.1, a 11.14 e os fluxos em
+   [07-fluxos-aplicacao.md](07-fluxos-aplicacao.md).
 
 ## 11.14 Constantes de referência
 
@@ -417,5 +580,12 @@ volta para a aba de onde veio. Duas abas:
 | Registro lido para aprender categorias | 400 | `services/imports.ts` |
 | Valores por filtro `in` | 30 | `services/imports.ts` |
 | Operações por lote | 400 | `services/imports.ts` |
-| Tamanho máximo do arquivo | 5 MB | `components/StatementImport.tsx` |
+| Tamanho máximo do arquivo (CSV ou ZIP de fatura) | 5 MB | `components/StatementImport.tsx` |
+| Imagens por envio, na bandeja, tamanho de uma imagem e do ZIP de imagens | 20, 100, 30 MB e 150 MB | `utils/images.ts` |
+| Lado maior da imagem reduzida e qualidade do JPEG | 1600 px e 0,82 | `utils/images.ts` |
+| Imagens por chamada de leitura | 4 | `services/aiImages.ts` |
+| Prazo da leitura: cada chamada e cada grupo | 150 s e 5 min | `services/aiImages.ts` |
+| Prazo da busca de repetidos | 2 min | `services/aiImages.ts` |
+| Diferença de dias aceita entre repetidos | 5 (o prompt pede até 3) | `services/aiImages.ts` |
+| Teto de saída da leitura e dos repetidos | 8000 e 3000 tokens | `services/aiImages.ts` |
 | Iterações do PBKDF2 | 210 mil | `utils/crypto.ts` |

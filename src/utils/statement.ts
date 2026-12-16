@@ -14,7 +14,9 @@
 import { decodeText, normalizeText, parseAmountCents, parseCsv, parseDayKey } from './csv';
 import { isZip, readZip } from './zip';
 
-export const STATEMENT_FORMATS = ['nubank', 'c6', 'generic'] as const;
+// `images` não é CSV: é o formato da importação por imagens, em que a IA lê
+// as compras e devolve os mesmos itens que a leitura de uma fatura.
+export const STATEMENT_FORMATS = ['nubank', 'c6', 'generic', 'images'] as const;
 
 export type StatementFormat = (typeof STATEMENT_FORMATS)[number];
 
@@ -22,6 +24,7 @@ export const STATEMENT_FORMAT_LABEL: Record<StatementFormat, string> = {
   nubank: 'Fatura Nubank',
   c6: 'Fatura C6 Bank',
   generic: 'CSV genérico',
+  images: 'Imagens lidas pela IA',
 };
 
 export interface Installment {
@@ -51,6 +54,11 @@ export interface StatementItem {
    * Bruna Souza". Só para leitura na revisão.
    */
   card: string | null;
+  /**
+   * Imagem de onde a IA leu a compra (número a partir de 1, na ordem do
+   * envio, e o nome do arquivo). Ausente na compra lida de um CSV.
+   */
+  image?: { number: number; name: string };
 }
 
 export interface ParsedStatement {

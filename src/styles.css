@@ -60,6 +60,17 @@
   --chart-balance-wash: rgba(231, 201, 95, 0.1);
   --chart-deposit: #8d93a0;
 
+  /* Gráficos da Análise de IA. A série do mês é o ouro e o contexto (mês
+     anterior, renda, ideal) é o grafite, como no planejamento. As três cores
+     categóricas só dividem a renda na barra segmentada: ouro, violeta e cobre
+     escurecidos até a faixa de luminosidade do fundo escuro, conferidos para
+     daltonismo (diferença acima de 9 no OKLab) e para visão normal (acima de
+     20). */
+  --chart-context: var(--chart-deposit);
+  --chart-cat-1: #b8952b;
+  --chart-cat-2: #9a7fd6;
+  --chart-cat-3: #c4834a;
+
   /* Texto */
   --text: #f0ead8;
   --text-strong: #e8e2d0;
@@ -146,6 +157,7 @@
 .plan-kind-option,
 .plan-collapse,
 .file-drop,
+.image-tile,
 .ai-model,
 .ai-inherit,
 .modal {
@@ -183,6 +195,7 @@
 .plan-kind-option::before,
 .plan-collapse::before,
 .file-drop::before,
+.image-tile::before,
 .ai-model::before,
 .ai-inherit::before,
 .modal::before {
@@ -809,29 +822,34 @@ select option:checked { color: var(--gold-soft); }
 
 /* Barra de rolagem fina e no tema para os contêineres de scroll horizontal */
 .chip-row,
-.table-scroll {
+.table-scroll,
+.ac-table-wrap {
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
 
 .chip-row::-webkit-scrollbar,
-.table-scroll::-webkit-scrollbar {
+.table-scroll::-webkit-scrollbar,
+.ac-table-wrap::-webkit-scrollbar {
   height: 5px;
   background: transparent;
 }
 
 .chip-row::-webkit-scrollbar-track,
-.table-scroll::-webkit-scrollbar-track {
+.table-scroll::-webkit-scrollbar-track,
+.ac-table-wrap::-webkit-scrollbar-track {
   background: var(--surface-3);
 }
 
 .chip-row::-webkit-scrollbar-thumb,
-.table-scroll::-webkit-scrollbar-thumb {
+.table-scroll::-webkit-scrollbar-thumb,
+.ac-table-wrap::-webkit-scrollbar-thumb {
   background: var(--gold-bar);
 }
 
 .chip-row::-webkit-scrollbar-button,
-.table-scroll::-webkit-scrollbar-button {
+.table-scroll::-webkit-scrollbar-button,
+.ac-table-wrap::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
@@ -2782,10 +2800,10 @@ td .badge.plan { margin-left: 0.4rem; }
 }
 
 /* --------------------------------------------------------------------------
-   Importação de fatura (aba Adicionar)
+   Importação de gastos (aba Adicionar)
 
-   O card de importação (origem, anexo e IA) e, abaixo dele, o card de
-   revisão com uma linha por compra nova. A linha da revisão segue a mesma
+   O card de importação (origem, anexo, bandeja de imagens e IA) e, abaixo
+   dele, o card de revisão com uma linha por compra nova. A linha da revisão segue a mesma
    ideia do histórico do mês: caixa de marcação à esquerda ocupando a altura
    toda, texto em minmax(0, 1fr) e o valor à direita, que nunca quebra.
    -------------------------------------------------------------------------- */
@@ -2852,6 +2870,166 @@ td .badge.plan { margin-left: 0.4rem; }
 }
 
 .zip-password p { grid-column: 1 / -1; margin: 0; }
+
+/* Bandeja de imagens: as miniaturas do que foi anexado, com a escolha do que
+   vai para a IA. Grade que se ajusta à largura: 3 colunas em 360px (20
+   imagens em 7 fileiras), mais no desktop. */
+.image-tray {
+  margin: 0 0 0.95rem;
+  padding: 0.85rem 0 0.2rem;
+  border-top: 1px dashed var(--line);
+}
+
+.image-tray-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  margin-bottom: 0.55rem;
+}
+
+.image-tray-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-strong);
+}
+
+.image-tray-title svg { color: var(--gold-bright); }
+
+.image-tray-count {
+  flex: 1 1 auto;
+  font-size: 0.78rem;
+  color: var(--text-soft);
+}
+
+.image-tray-count strong {
+  font-family: var(--font-num);
+  color: var(--gold-soft);
+}
+
+/* No limite o contador acende: é o aviso que acompanha a grade. */
+.image-tray-count.full strong { color: var(--gold-pale); text-shadow: var(--glow); }
+
+.image-tray-notice {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--gold-soft);
+}
+
+.image-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 0.6rem;
+}
+
+/* Cada imagem é uma peça com moldura: neutra fora do envio, em ouro quando
+   marcada. O X fica dentro do chanfro, longe da diagonal. */
+.image-tile {
+  --c: 10px;
+  --frame-edge: var(--line-soft);
+  --frame-fill: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 5px 5px 0.4rem;
+}
+
+.image-tile.selected {
+  --frame-edge: var(--gold-edge);
+  --frame-fill: var(--gold-tint);
+}
+
+.image-pick {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.image-pick:disabled { cursor: not-allowed; }
+
+.image-pick img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  /* Print de fatura começa no topo: é a parte que identifica a imagem. */
+  object-position: top;
+  background: var(--surface-3);
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%, 0 6px);
+}
+
+/* Fora do envio a miniatura apaga; no limite, apaga mais. */
+.image-tile:not(.selected) .image-pick img { opacity: 0.5; }
+.image-pick:disabled img { opacity: 0.3; }
+
+.image-pick .check-box {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+}
+
+.image-order {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  min-width: 1.4rem;
+  padding: 0.1rem 0.35rem;
+  font: 700 0.72rem/1.2 var(--font-num);
+  text-align: center;
+  color: var(--gold-ink);
+  background: var(--gold-fill);
+}
+
+.image-remove {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--gold-soft);
+  cursor: pointer;
+}
+
+.image-remove:hover { color: var(--gold-pale); border-color: var(--gold); }
+
+.image-remove:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.image-name {
+  overflow: hidden;
+  font-size: 0.64rem;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.image-tray-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.8rem;
+}
+
+.image-tray-actions .btn { display: inline-flex; align-items: center; gap: 0.45rem; }
+
+.image-tray-notice .mini-btn { margin-left: 0.3rem; }
 
 .import-options {
   display: flex;
@@ -2980,6 +3158,40 @@ td .badge.plan { margin-left: 0.4rem; }
   font-size: 0.7rem;
   color: var(--muted);
 }
+
+.review-image {
+  font-family: var(--font-num);
+  letter-spacing: 0.04em;
+  color: var(--gold-soft);
+  white-space: nowrap;
+}
+
+/* Leitura por imagem: valor e data editáveis, porque a foto pode ter
+   enganado a IA. */
+.review-value-edit {
+  grid-area: value;
+  width: 7.4rem;
+}
+
+.review-value-edit .money-input {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.86rem;
+  text-align: right;
+}
+
+.review-value-edit.missing .field { --frame-edge: var(--danger); }
+
+.field.review-date > input {
+  padding: 0.25rem 0.45rem;
+  font: 500 0.72rem/1.2 var(--font-num);
+}
+
+.field.review-origin {
+  flex: 0 1 11rem;
+  min-width: 0;
+}
+
+.field.review-origin > select { padding-top: 0.5rem; padding-bottom: 0.5rem; font-size: 0.84rem; }
 
 .review-meta .when {
   font-family: var(--font-num);
@@ -3364,4 +3576,474 @@ td .badge.plan { margin-left: 0.4rem; }
      o selo para baixo, desalinhando as setas de navegação. */
   h2 { font-size: 1.05rem; letter-spacing: 0.03em; }
   .month-title { gap: 0.4rem; }
+}
+
+/* --------------------------------------------------------------------------
+   Análise de IA (subaba das Estatísticas)
+
+   Mesmos cards das estatísticas básicas. Os gráficos são HTML e SVG
+   próprios (classes .ac-*), e os de linha e coluna reaproveitam as peças do
+   gráfico do planejamento (.plan-chart-*): eixo, grade, leitura e marcador.
+   -------------------------------------------------------------------------- */
+
+.subtabs.stats-tabs { margin-bottom: 0; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.analysis-head .card-hint { margin-bottom: 0.8rem; }
+
+.analysis-head > .muted { margin: 0 0 0.8rem; }
+
+.analysis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+}
+
+.analysis-actions .btn { display: inline-flex; align-items: center; gap: 0.45rem; }
+
+.analysis-ai-off { margin: 0; font-size: 0.82rem; color: var(--gold-soft); }
+
+.analysis-head .form-error { margin-top: 0.8rem; }
+
+.analysis-kpis .kpi-sub {
+  font-size: 0.7rem;
+  color: var(--text-soft);
+}
+
+/* Resumo: a moldura acompanha o tom do mês. */
+.analysis-summary.tone-alerta { --frame-edge: var(--danger-line); }
+
+.analysis-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 0.8rem;
+  margin-bottom: 0.5rem;
+}
+
+.analysis-summary-head h3 { margin: 0; text-transform: none; letter-spacing: 0.02em; font-size: 1rem; }
+
+.analysis-text {
+  margin: 0;
+  max-width: 70ch;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--text-soft);
+}
+
+/* Selo do tom: ouro no caminho, neutro estável, cobre na atenção e
+   terracota no alerta, sempre com a palavra (a cor nunca fala sozinha). */
+.badge.tone-neutro {
+  --frame-edge: var(--line-soft);
+  --frame-fill: var(--surface-2);
+  color: var(--muted);
+}
+
+.badge.tone-atencao {
+  --frame-edge: var(--oc-copper);
+  --frame-fill: var(--surface-2);
+  color: var(--oc-copper);
+}
+
+.badge.tone-alerta {
+  --frame-edge: var(--danger);
+  --frame-fill: var(--danger-tint);
+  color: var(--danger);
+}
+
+.analysis-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.analysis-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: start;
+}
+
+.analysis-list strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.analysis-list p {
+  margin: 0.25rem 0 0;
+  max-width: 70ch;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
+
+/* Marcador do item: losango de 8px, o chanfro da identidade levado ao ponto,
+   na cor do tom. */
+.analysis-marker {
+  width: 8px;
+  height: 8px;
+  margin-top: 0.4rem;
+  background: var(--gold);
+  transform: rotate(45deg);
+}
+
+.analysis-list .tone-neutro .analysis-marker { background: var(--chart-context); }
+.analysis-list .tone-atencao .analysis-marker { background: var(--oc-copper); }
+.analysis-list .tone-alerta .analysis-marker { background: var(--danger); }
+
+.analysis-number {
+  min-width: 1.5rem;
+  padding: 0.12rem 0.3rem;
+  font: 700 0.74rem/1.3 var(--font-num);
+  text-align: center;
+  color: var(--gold-ink);
+  background: var(--gold-fill);
+}
+
+.analysis-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  margin-top: 0.45rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.analysis-meta .badge { font-size: 0.56rem; padding: 0.2rem 0.45rem; }
+
+.badge.priority-media,
+.badge.confidence {
+  --frame-edge: var(--line-soft);
+  --frame-fill: var(--surface-2);
+  color: var(--text-soft);
+}
+
+.badge.priority-baixa {
+  --frame-edge: var(--line);
+  --frame-fill: var(--surface-2);
+  color: var(--muted);
+}
+
+.analysis-saving strong,
+.analysis-value {
+  display: inline;
+  font-family: var(--font-num);
+  color: var(--gold-soft);
+}
+
+.analysis-basis { font-style: italic; }
+
+.analysis-foot { margin: 0; max-width: 75ch; line-height: 1.5; }
+
+/* Card de gráfico */
+.analysis-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.analysis-chart-head h3 { margin-bottom: 0.4rem; }
+
+.analysis-chart-head .mini-btn { flex: none; }
+
+.analysis-caption { margin-bottom: 0.8rem; }
+
+.analysis-chart-note { margin: 0.7rem 0 0; }
+
+/* Cores das séries, por função. */
+.t-base { --series: var(--gold); }
+.t-context { --series: var(--chart-context); }
+.t-over { --series: var(--danger); }
+.t-cat1 { --series: var(--chart-cat-1); }
+.t-cat2 { --series: var(--chart-cat-2); }
+.t-cat3 { --series: var(--chart-cat-3); }
+
+.plan-chart-line[class*='t-'] { stroke: var(--series); }
+.plan-chart-line.dashed { stroke-dasharray: 6 4; }
+.plan-chart-dot[class*='t-'] { background: var(--series); }
+.legend-line[class*='t-'] { background: var(--series); }
+
+/* Traço tracejado na legenda: a linha pontilhada desenhada com gradiente. */
+.legend-line.dashed {
+  background: repeating-linear-gradient(90deg, var(--series) 0 4px, transparent 4px 7px);
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--series);
+}
+
+.legend-swatch.rest {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+/* Referência (ideal, meta): traço vertical tracejado na cor do texto
+   secundário, nunca na cor de uma série. */
+.legend-ref {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  flex: none;
+  background: repeating-linear-gradient(180deg, var(--text-soft) 0 3px, transparent 3px 5px);
+}
+
+.ac-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+
+.ac-legend.list .legend-item { white-space: normal; }
+
+.ac-legend strong {
+  font-family: var(--font-num);
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Barras horizontais: nome e valor na mesma linha, barra embaixo, detalhe
+   abaixo da barra. Em 360px o nome longo quebra e o valor nunca. */
+.ac-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ac-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.82rem;
+}
+
+.ac-bar-label { min-width: 0; overflow-wrap: anywhere; color: var(--text-soft); }
+
+.ac-bar-value {
+  flex: none;
+  font: 600 0.82rem/1.2 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ac-bar-track {
+  position: relative;
+  height: 10px;
+  background: var(--surface-3);
+}
+
+/* A ponta do dado é arredondada e a base é reta, presa à linha de partida. */
+.ac-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  max-width: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--series);
+}
+
+.ac-bar-ref {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: repeating-linear-gradient(180deg, var(--text-soft) 0 3px, transparent 3px 5px);
+}
+
+.ac-bar-sub {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+/* Divergente: o zero no meio, a barra cresce para um lado ou para o outro. */
+.ac-bar-track.center { background: transparent; }
+
+.ac-bar-track.center::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.ac-bars.diverging .ac-bar-fill { left: auto; }
+.ac-bars.diverging .ac-bar-fill:not(.neg) { border-radius: 0 4px 4px 0; }
+.ac-bars.diverging .ac-bar-fill.neg { border-radius: 4px 0 0 4px; }
+
+/* Barra segmentada alta: a renda inteira, cada parte um bloco com 2px de
+   fundo entre elas; a sobra é o trilho vazio. */
+.ac-segments {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+}
+
+.ac-segment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: var(--series);
+  overflow: visible;
+}
+
+.ac-segment.rest {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ac-segment-label {
+  font: 700 0.7rem/1 var(--font-num);
+  color: var(--gold-ink);
+  white-space: nowrap;
+}
+
+/* Colunas agrupadas: cada grupo ocupa uma faixa igual, as barras dele ficam
+   lado a lado com 2px entre elas e no máximo 24px de largura. */
+.ac-columns { cursor: pointer; }
+
+.ac-col-groups {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.ac-col-group {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ac-col-group.active { background: var(--chart-balance-wash); }
+
+.ac-col {
+  width: min(24px, 30%);
+  border-radius: 4px 4px 0 0;
+  background: var(--series);
+}
+
+.ac-ref-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1.5px dashed var(--text-soft);
+  pointer-events: none;
+}
+
+.ac-col-x {
+  display: flex;
+  margin-left: 3.7rem;
+}
+
+.ac-col-x span {
+  flex: 1 1 0;
+  text-align: center;
+  font: 500 0.6rem/1 var(--font-num);
+  color: var(--muted);
+}
+
+/* Tabela de cada gráfico: o mesmo dado em texto, rolável na horizontal
+   dentro do card quando passa da largura. Continua tabela em 360px: a regra
+   das telas estreitas que transforma as tabelas do Pagamento em blocos não
+   vale aqui, porque estas são curtas e de leitura. */
+.ac-table-wrap { overflow-x: auto; }
+
+.ac-table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+}
+
+.ac-table thead { display: table-header-group; }
+.ac-table tbody { display: table-row-group; }
+
+.ac-table tbody tr {
+  display: table-row;
+  padding: 0;
+  border: 0;
+}
+
+.ac-table th,
+.ac-table td {
+  display: table-cell;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ac-table tr:last-child > * { border-bottom: none; }
+
+.ac-table thead th {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ac-table tbody th { font-weight: 500; color: var(--text-soft); white-space: normal; }
+
+.ac-table td {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* No desktop os gráficos ficam em duas colunas; os textos ocupam a largura
+   toda, porque leem melhor em linhas mais longas. */
+@media (min-width: 960px) {
+  .ai-analysis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ai-analysis > * { grid-column: 1 / -1; }
+
+  /* Cada gráfico com a própria altura: esticado até o vizinho, o card curto
+     ficaria com um vão vazio embaixo. */
+  .ai-analysis > .analysis-chart { grid-column: auto; align-self: start; }
 }

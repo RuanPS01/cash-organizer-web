@@ -27,6 +27,7 @@ compartments/{compartmentId}
   plans/{planId}
   settings/ai
   importedItems/{hash da chave}
+  aiAnalyses/{YYYY-MM}
   months/{YYYY-MM}
     fixedEntries/{fixedExpenseId}
     categoryEntries/{categoryId}
@@ -49,7 +50,7 @@ uma comparação direta de ids.
 | `weekCategoryId` | string ou null | categoria acompanhada no card de estatísticas da aba Adicionar. Fica aqui, e não no dispositivo, para a escolha valer em qualquer aparelho |
 | `weekOriginId` | string ou null | origem acompanhada no mesmo card, pela mesma razão |
 | `addStatsTab` | `'month'`, `'category'` ou `'origin'` | aba aberta no mesmo card; ausente vale `month`, o resumo do mês |
-| `addMode` | `'manual'` ou `'import'` | modo da tela Adicionar (lançar à mão ou importar fatura); ausente vale `manual` |
+| `addMode` | `'manual'` ou `'import'` | modo da tela Adicionar (lançar à mão ou importar gastos); ausente vale `manual` |
 | `monthlyIncome` | number | renda mensal líquida em centavos, editada na tela Gerenciar. Ausente (compartimento criado antes do campo) ou zero significa renda não informada. Cada mês guarda a própria cópia em `months/{ym}.income` |
 | `createdAt` | number | ms |
 
@@ -276,14 +277,17 @@ Detalhes em [11-importacao-e-ia.md](11-importacao-e-ia.md), seção 11.8.
 | Campo | Tipo | Notas |
 |---|---|---|
 | `chain` | lista (até 6) | fila de modelos, o primeiro é o principal: `{ provider, model, sealedKey, baseUrl }`. `provider` é `claude`, `openai`, `gemini` ou `ollama`; `model` vazio usa o padrão; `sealedKey` vazio herda a chave do item anterior do mesmo provedor; `baseUrl` só no Ollama |
-| `instructions` | map | `{ categorize }`: as regras do usuário para organizar a fatura, até 4000 caracteres |
+| `instructions` | map | `{ categorize, analysis }`: as regras do usuário para organizar os gastos importados (`categorize`) e para a análise do mês (`analysis`), até 4000 caracteres cada. Documento gravado antes do `analysis` existir abre com o padrão sugerido no lugar dele |
 | `updatedAt` | number | ms |
 
 Apagar é permitido (o "Remover" da tela de IA).
 
 ## 6.5.4 `importedItems/{hash}` (registro de importação de fatura)
 
-Um documento por compra de fatura que já passou pela revisão. O id é o
+Um documento por compra importada (de fatura ou de imagem) que já passou pela
+revisão. A compra lida de imagem que a revisão deixou de fora por ser
+repetida de outra imagem do mesmo envio não ganha registro: ela é a mesma
+compra que entrou pela outra imagem. O id é o
 SHA-256 da chave da compra, e é por ele que a importação seguinte sabe o que já
 entrou, em qualquer mês (ver [11-importacao-e-ia.md](11-importacao-e-ia.md),
 seção 11.4).
@@ -309,6 +313,26 @@ fim da anterior).
 > e em `fixedExpenses`) e a preferência `addMode` do compartimento precisam
 > das regras do `cash-organizer-functions` publicadas. Sem elas a importação
 > falha com `permission-denied` e a tela de IA não grava.
+
+## 6.5.5 `aiAnalyses/{YYYY-MM}` (análise de IA do mês)
+
+Um documento por mês analisado, com o id igual à chave do mês. Gerar de novo
+substitui o anterior; nada apaga. Detalhes em
+[12-analise-de-ia.md](12-analise-de-ia.md).
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `payload` | string | JSON com `analysis` (o texto da IA já validado e limpo), `insights` (o retrato das métricas do mês usadas na geração) e `split` (a regra 50/30/20 calculada, ou `null`). Até 450 mil caracteres no app e 500 mil na regra |
+| `model` | string | o modelo que respondeu, até 200 caracteres |
+| `dataHash` | string | SHA-256 de `dataSignature`: renda, status do mês, linhas de fixos, categorias e origens, e lançamentos. Diferente do atual, a tela avisa que a análise ficou para trás |
+| `createdAt` | number | ms |
+| `version` | number | formato do `payload` (`PAYLOAD_VERSION`, hoje 1). Versão diferente é lida como "sem análise", e a tela oferece gerar de novo |
+
+O conteúdo vai como texto num campo só para a regra do Firestore conferir
+tipo e tamanho sem conhecer cada campo da análise, e para o formato evoluir
+sem mexer nas regras. A coleção precisa do bloco `aiAnalyses` nas regras do
+`cash-organizer-functions`; sem ele, a gravação falha com `permission-denied`
+e a análise gerada não fica guardada.
 
 ## 6.6 `months/{YYYY-MM}`
 
@@ -534,6 +558,10 @@ O cadastro de origens é lido inteiro por `onSnapshot` (`useConfig`), sem filtro
 composto: o volume é de poucas dezenas de documentos. Os planejamentos também
 (`usePlans`, ordenados por `createdAt` decrescente, índice de campo único); o
 filtro de `active` é feito no cliente, como nos demais cadastros.
+
+A análise de IA é lida por id (`aiAnalyses/{ym}`, por `onSnapshot`), e o
+contexto dela por id também: os seis documentos de mês anteriores e a
+subcoleção `expenses` inteira do mês anterior, numa leitura só.
 
 O registro de importação é lido de dois jeitos, os dois com índice de campo
 único: por id em grupos de 30 (`where(documentId(), 'in', ...)`) e os 400 mais

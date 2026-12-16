@@ -15,10 +15,17 @@ resto do app.
 
 Por isso a tela de abertura é a de adicionar gasto, e não um painel. Lançar um
 gasto à mão é o modo padrão e tem que caber em poucos toques, com o contexto
-(quanto resta na semana e no mês) visível na mesma tela. Na aba ao lado, a
-fatura do cartão pode ser **importada**: o CSV (ou o ZIP com o CSV) vira os
-gastos do mês depois de uma revisão de categorias, e a IA, quando configurada,
-adianta essa revisão.
+(quanto resta na semana e no mês) visível na mesma tela. Na aba ao lado,
+"Importar gastos", a fatura do cartão pode ser **importada**: o CSV (ou o ZIP
+com o CSV) vira os gastos do mês depois de uma revisão de categorias, e a IA,
+quando configurada, adianta essa revisão. Com a IA, a mesma aba também lê
+**imagens** de gastos (prints, comprovantes, cupons), até 20 por envio.
+
+Nas Estatísticas, além dos números do mês, a **Análise de IA** transforma o
+mês em diagnóstico: o que está acontecendo, o que merece atenção, o que fazer,
+o que esperar do fechamento e como o mês se compara aos anteriores, com
+gráficos escolhidos para cada mês. O foco é o mês visualizado; o histórico
+serve de comparação.
 
 ## 9.2 Para quem
 
@@ -102,10 +109,21 @@ lançamento variável; compra parcelada vira gasto fixo parcelado.
 cada compra revisada fica registrada (importada ou ignorada), e a importação
 seguinte só mostra o que ainda não entrou.
 
+**Importação por imagem.** Imagens de gastos lidas pela IA e revisadas como
+uma fatura. A IA lista os gastos de cada imagem e aponta a mesma compra vista
+em mais de uma imagem, que fica de fora da revisão (recolhida, desmarcada).
+Cada compra pode ter a própria origem, porque as imagens podem ser de lugares
+diferentes.
+
 **IA do compartimento.** Configuração opcional (provedor, modelos de reserva,
 chave e instruções) que sugere a categoria e uma descrição legível de cada
 compra importada, a partir das categorias do usuário e do que ele já
-classificou.
+classificou, lê as imagens de gastos e escreve a análise do mês.
+
+**Análise de IA.** O diagnóstico do mês escrito pela IA sobre números que o
+app calculou (projeção, taxa de poupança, categorias contra a média, semanas,
+parcelas, gastos pequenos, recorrentes). Fica gravada por mês e avisa quando os
+lançamentos mudaram depois dela. Não é recomendação de investimento.
 
 **Virada de mês.** Fecha o mês atual (gravando os totais para estatísticas) e
 abre o próximo mantendo fixos e categorias. Só é liberada quando não há nenhuma
@@ -150,8 +168,14 @@ linha `Pendente`.
 | Rendimento recolhível e opcional | o plano mais comum (guardar um valor por um tempo) não precisa dele, e aberto ele dobraria o formulário no celular |
 | Depósito no fim do mês na projeção | é a hipótese conservadora e bate com o gasto fixo, que é pago ao longo do mês |
 | Meta arredondada para cima no centavo | um centavo a menos por mês deixaria a meta para trás |
-| Lançar à mão é o modo padrão; importar a fatura fica na aba da direita | lançar é a ação feita várias vezes por dia; importar acontece uma vez por fatura e já traz os gastos do cartão de uma vez |
-| Leitura direta do CSV primeiro, IA depois | a importação funciona sem chave, sem custo e offline; a IA melhora a organização, mas nunca é condição |
+| Lançar à mão é o modo padrão; importar gastos fica na aba da direita | lançar é a ação feita várias vezes por dia; importar acontece uma vez por fatura (ou por lote de comprovantes) e já traz vários gastos de uma vez |
+| Leitura direta do CSV primeiro, IA depois | a importação funciona sem chave, sem custo e offline; a IA melhora a organização, mas nunca é condição. A imagem é a exceção: sem IA não há quem a leia |
+| Até 20 imagens por envio, escolhidas na bandeja | cada imagem pesa no tempo e no custo da leitura; com o limite à vista, o usuário escolhe o que importa em vez de o app cortar sem avisar. O ZIP pode trazer mais, e as que sobram entram desmarcadas |
+| Repetida entre imagens fica de fora, mas visível | prints que se sobrepõem são o caso comum; a IA pode errar, então a repetida fica na revisão, recolhida, para o usuário marcar |
+| Valor, data e origem editáveis na revisão de imagens | a leitura de uma foto pode errar o número, e os comprovantes de um envio podem ser de cartões diferentes |
+| A IA escreve, o app calcula | todo número da análise e dos gráficos vem das contas do app; a IA interpreta, escolhe os gráficos e estima a economia das recomendações, mas não inventa valor. O texto e o gráfico nunca discordam |
+| Análise gravada por mês, gerada só quando o usuário pede | a geração custa tempo e dinheiro da chave; gravada, abre em qualquer aparelho, e o aviso de desatualizada diz quando vale gerar de novo |
+| Análise sustentada por referências conhecidas | regra 50/30/20, pague-se primeiro, reserva de emergência, comprometimento de renda (BCB), contabilidade mental, gastos formiga: recomendação com base é mais confiável e mais fácil de aceitar que conselho genérico |
 | Origem uma vez por fatura, categoria por compra | a fatura é de um cartão só; a categoria é que muda de compra para compra |
 | Revisão antes de gravar, sempre | a categoria sugerida (pela IA ou pelo histórico) é palpite; gravar sem olhar espalharia erro pelo orçamento do mês |
 | Compra parcelada vira gasto fixo parcelado | o parcelamento do app já avança na virada e sai no fim: as próximas parcelas aparecem sozinhas, sem esperar a próxima fatura |
@@ -166,9 +190,9 @@ linha `Pendente`.
 ## 9.5 O que o produto não faz (e não deveria fazer sem decisão explícita)
 
 - não tem múltiplos usuários, permissões nem trilha de auditoria;
-- importa só fatura de cartão em CSV (direto ou em ZIP): não lê PDF, não faz
-  OCR de nota e não importa extrato de conta corrente (Pix e transferências
-  continuam à mão);
+- importa fatura de cartão em CSV (direto ou em ZIP) e imagens de gastos
+  lidas pela IA: não lê PDF e não importa extrato de conta corrente em
+  arquivo (o Pix entra à mão ou pela imagem do comprovante);
 - não busca a fatura no email: ela entra só pelo arquivo anexado na tela (a
   busca no Gmail e no Outlook existiu e foi removida por decisão do usuário,
   ver [11-importacao-e-ia.md](11-importacao-e-ia.md), seção 11.6);
@@ -178,6 +202,8 @@ linha `Pendente`.
   avulsos nem o rendimento real, não consulta taxas do mercado (o CDI é
   digitado) e não considera taxa de custódia nem variação da taxa no prazo;
 - não tem carteira de investimentos nem relatórios exportáveis;
+- a Análise de IA não recomenda produto financeiro, banco, corretora nem
+  investimento específico, e não é gerada sozinha: só quando o usuário pede;
 - não faz conversão de moeda: tudo é BRL;
 - não tem recuperação de senha.
 
@@ -204,6 +230,10 @@ linha `Pendente`.
 | Planejamento em curso | `Plan.trackedFrom` preenchido e o gasto fixo dele ativo |
 | Mês pulado / pago em parte | `PlanMonthRecord` com `paid` zero / menor que `planned`; na linha, `paidAmount` |
 | Virar mês | `closeMonth` |
-| Importar fatura | `prepareImport` e `commitImport` |
+| Importar gastos (fatura ou imagens) | `prepareImport` e `commitImport` |
+| Bandeja de imagens | `ImageImportTray`, `TrayImage` |
+| Repetidas entre imagens | `CopyMatch` com `kind: 'image'`, `findImageRepeats` |
+| Estatísticas básicas / Análise de IA | `StatsTab` (`'basic'` / `'ai'`) |
+| Análise de IA (gravada) | `StoredAnalysis`, coleção `aiAnalyses` |
 | Registro de importação | `ImportedItem`, coleção `importedItems` |
 | Configurações de IA | `settings/ai`, `AiSettingsScreen` |
