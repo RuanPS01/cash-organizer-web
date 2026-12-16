@@ -290,7 +290,7 @@ function buildMessage(input: AnalysisInput, available: ChartKind[]): string {
   }
   if (m.income > 0) {
     lines.push(`Sobra ${m.open ? 'projetada' : 'do mês'}: ${formatBRL(m.projected.balance)}`);
-    if (m.savingsRate !== null) lines.push(`Taxa de poupança ${m.open ? 'projetada' : ''}: ${pct(m.savingsRate)}`);
+    if (m.savingsRate !== null) lines.push(`Taxa de poupança${m.open ? ' projetada' : ''}: ${pct(m.savingsRate)}`);
   }
   lines.push(
     `Parcelas de compras: ${m.installments.count} compras, ${formatBRL(m.installments.total)} no mês${m.installments.share !== null ? ` (${pct(m.installments.share)} da renda)` : ''}, ${m.installments.ending} terminam neste mês`,

@@ -2,45 +2,52 @@
 
 ## 10.1 Tamanho atual dos arquivos
 
-Referência de novembro de 2026, depois da importação de fatura e da IA
-(linhas):
+Referência de dezembro de 2026, depois da importação por imagens e da Análise
+de IA (linhas):
 
 | Arquivo | Linhas |
 |---|---|
-| `styles.css` | 3367 |
+| `styles.css` | 4045 |
+| `components/MonthScreen.tsx` | 734 |
 | `services/months.ts` | 696 |
-| `components/MonthScreen.tsx` | 694 |
 | `components/ExpenseHistory.tsx` | 682 |
+| `components/StatementImport.tsx` | 662 |
+| `services/aiAnalysis.ts` | 632 |
+| `services/aiProviders.ts` | 619 |
 | `components/PlanView.tsx` | 568 |
-| `components/ManageScreen.tsx` | 558 |
-| `services/aiProviders.ts` | 541 |
-| `services/imports.ts` | 522 |
-| `types.ts` | 503 |
+| `services/imports.ts` | 562 |
+| `components/ManageScreen.tsx` | 555 |
+| `components/ImportReview.tsx` | 534 |
+| `types.ts` | 508 |
 | `services/expenses.ts` | 473 |
+| `services/insights.ts` | 437 |
 | `components/PlanForm.tsx` | 427 |
+| `components/analysisSpecs.ts` | 423 |
+| `components/AnalysisChart.tsx` | 416 |
 | `utils/projection.ts` | 398 |
-| `components/ImportReview.tsx` | 374 |
-| `utils/statement.ts` | 355 |
-| `components/StatementImport.tsx` | 340 |
+| `services/aiImages.ts` | 397 |
+| `utils/statement.ts` | 363 |
+| `components/AiAnalysisView.tsx` | 360 |
+| `services/ai.ts` | 324 |
 | `components/ManageOrigins.tsx` | 320 |
 | `components/AddStatsCard.tsx` | 315 |
-| `services/ai.ts` | 314 |
 | `components/AddExpenseScreen.tsx` | 310 |
 | `components/shared.tsx` | 281 |
 | `components/AiModelChain.tsx` | 275 |
+| `hooks/useMonthData.ts` | 271 |
+| `components/AiSettingsScreen.tsx` | 270 |
 | `components/PlanningScreen.tsx` | 266 |
 | `services/plans.ts` | 250 |
-| `components/AiSettingsScreen.tsx` | 235 |
-| `hooks/useMonthData.ts` | 215 |
-| `App.tsx` | 215 |
-| `components/PlanChart.tsx` | 206 |
+| `App.tsx` | 222 |
+| `utils/zip.ts` | 200 |
 | `utils/csv.ts` | 194 |
-| `utils/zip.ts` | 189 |
+| `components/PlanChart.tsx` | 194 |
 | `services/origins.ts` | 183 |
 | demais | menos de 165 cada |
 
-O projeto inteiro tem cerca de 15,4 mil linhas, das quais perto de 3,9 mil
-vieram com a importação de fatura e a IA.
+O projeto inteiro tem cerca de 20 mil linhas, das quais perto de 3,9 mil
+vieram com a importação de fatura e a IA, e perto de 4,6 mil com a importação
+por imagens e a Análise de IA.
 
 A importação nasceu dividida pelo critério da seção 10.2: a leitura do arquivo
 é pura e mora em `utils/` (`csv.ts`, `statement.ts`, `zip.ts`), testável sem
@@ -52,6 +59,24 @@ a primeira candidata a sair para um módulo próprio, porque só o
 `prepareImport` a usa. `aiProviders.ts` passou de 500 linhas, mas é um bloco
 só (quatro adaptadores, a fila e a lista de modelos que dependem uns dos
 outros); se crescer, o primeiro candidato a sair é a lista de modelos ao vivo.
+
+A importação por imagens seguiu o mesmo corte: o que é só navegador (limites,
+ZIP de imagens, redução, base64) mora em `utils/images.ts`; a leitura e a
+busca de repetidos com a IA têm serviço próprio (`aiImages.ts`), que entrega o
+mesmo `ParsedStatement` da fatura, e daí para a frente o caminho é o mesmo
+(`prepareImport`, `ImportReview`, `commitImport`); a bandeja das imagens é um
+bloco fechado (`ImageImportTray`) que só desenha e avisa, com o estado no
+`StatementImport`. O `StatementImport` passou de 650 linhas: se crescer, o
+primeiro candidato a sair é o fluxo das imagens (a bandeja com `addImages`,
+`toggleImage` e `readImages`) para um hook próprio.
+
+A Análise de IA foi dividida por camada: a conta (`services/insights.ts`, pura
+e sem banco), a IA e a gravação (`services/aiAnalysis.ts`), os dados de cada
+gráfico (`components/analysisSpecs.ts`, pura e sem JSX), o desenho dos
+gráficos (`components/AnalysisChart.tsx`) e a subaba
+(`components/AiAnalysisView.tsx`). `aiAnalysis.ts` passou de 600 linhas, mas a
+maior parte é o prompt e a validação da resposta; se crescer, o prompt e o
+`buildMessage` são os primeiros a sair.
 
 `MonthScreen` e `services/months.ts` passaram de 650 linhas com o planejamento
 em curso. Os dois blocos novos deles são pequenos e presos ao arquivo (o modal
@@ -162,6 +187,10 @@ truque levam comentário na seção.
 
 Ver as receitas em [11-importacao-e-ia.md](11-importacao-e-ia.md), seção 11.13.
 
+### Acrescentar um gráfico ou uma métrica à Análise de IA
+
+Ver as receitas em [12-analise-de-ia.md](12-analise-de-ia.md), seção 12.9.
+
 ### Adicionar uma origem ao catálogo de ícones
 
 1. Nova chave em `ORIGIN_ICONS` ([`types.ts`](../src/types.ts)); a chave é o que
@@ -237,3 +266,21 @@ A importação de fatura foi validada no emulador, com o Playwright do ambiente:
 - **IA sem chave**: um servidor local de mentira no formato do Ollama
   (`/api/tags` e `/api/chat`, com CORS liberado) na porta 11434, que responde
   o JSON do formato esperado. A tela de IA aponta para ele como Ollama.
+
+A importação por imagens e a Análise de IA foram validadas do mesmo jeito,
+com três acréscimos:
+
+- **Dados de teste pelo REST do emulador**: um script em Node grava o
+  compartimento, as categorias, as origens, os fixos (com parcelado e
+  planejamento), o mês aberto e seis meses fechados com `totals`, chamando
+  `http://127.0.0.1:8080/v1/projects/demo-cash/databases/(default)/documents`
+  com o cabeçalho `Authorization: Bearer owner`, que passa por cima das
+  regras. A gravação feita pelo app continua passando pelas regras de verdade;
+- **IA de mentira que reconhece o pedido**: o mesmo servidor no formato do
+  Ollama olha o system da mensagem e responde a leitura de imagens (por
+  `Imagem N`), a busca de repetidos, a organização das categorias e a
+  análise do mês. Vale pôr de propósito, na resposta da análise, travessão,
+  seta e emoji, para ver o `cleanText` trocando;
+- **Imagens e ZIP gerados**: PNGs de cor sólida bastam, porque quem lê é a IA
+  de mentira; o ZIP com mais de 20 imagens (e uma pasta `__MACOSX`) exercita
+  a seleção e o aviso do limite.

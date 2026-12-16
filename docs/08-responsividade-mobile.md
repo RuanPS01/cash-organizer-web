@@ -151,7 +151,7 @@ grade de ícones, é mais alto que a tela de um celular.
 - **Selo do gasto fixo de planejamento.** `white-space: nowrap`: dentro da
   linha de selos do histórico ele quebrava no meio ("faltam 23 / meses").
 
-## 8.4.3 Importação de fatura e configurações de IA
+## 8.4.3 Importação de gastos e configurações de IA
 
 - **Revisão da fatura.** Cada compra é uma grade de três colunas e três
   linhas, em qualquer largura:
@@ -168,6 +168,16 @@ grade de ícones, é mais alto que a tela de um celular.
   título original, o cartão e o "igual a ..." da cópia quebram com
   `overflow-wrap: anywhere`. As cópias usam a mesma grade dentro da seção
   recolhida, que ocupa a largura do card.
+- **Revisão de imagens.** A mesma grade. O valor vira um `MoneyInput` de
+  7,4rem na área `value`; a data editável e o "imagem N" ficam na linha do
+  meio, com o número que nunca quebra; o select de origem divide a linha de
+  baixo com o de categoria (`flex: 0 1 11rem`) e desce quando não cabe. As
+  repetidas entre imagens usam a mesma grade na própria seção recolhida.
+- **Bandeja de imagens.** Grade `repeat(auto-fill, minmax(80px, 1fr))`: três
+  miniaturas por linha em 360px, mais no desktop. O X de remover fica dentro
+  do chanfro, longe da diagonal, e a imagem inteira é o alvo de toque para
+  marcar. O nome do arquivo corta com reticências em vez de alargar a
+  miniatura.
 - **Área de anexo.** O input de arquivo fica invisível por cima da peça
   inteira: o toque em qualquer ponto abre o seletor de arquivo do sistema, e no
   desktop dá para arrastar o arquivo.
@@ -177,14 +187,41 @@ grade de ícones, é mais alto que a tela de um celular.
   lado a partir de 560px; a chave ocupa a largura toda. As abas da tela de IA
   quebram o rótulo em duas linhas em 360px.
 - Conferido em 360px nas abas Adicionar (os dois modos), Gerenciar, Pagamento e
-  na tela de IA, sem rolagem horizontal da página, e em 1280px.
+  na tela de IA, sem rolagem horizontal da página, e em 1280px. A bandeja com
+  25 imagens de um ZIP e a revisão de imagens foram conferidas nas mesmas
+  larguras.
+
+## 8.4.4 Análise de IA
+
+- **Subabas.** "Estatísticas básicas" e "Análise de IA" dividem a largura em
+  duas `.subtab`, como as do card de estatísticas da aba Adicionar.
+- **Indicadores.** Os quatro ficam na `.totals-grid` de sempre: dois por linha
+  no celular e quatro lado a lado no desktop.
+- **Gráficos.** Uma coluna no celular. A partir de 960px a subaba vira uma
+  grade de duas colunas em que só os cards de gráfico ficam lado a lado
+  (`grid-column: auto`) e o resto ocupa a largura toda; `align-self: start`
+  deixa cada card com a própria altura, sem esticar o vizinho.
+- **Barras e segmentos.** São HTML: o rótulo e o valor ficam acima da barra, e
+  o percentual dentro do segmento só aparece quando a parte tem 13% ou mais,
+  para não cortar o número em 360px.
+- **Colunas e linhas.** As mesmas peças do gráfico do planejamento (SVG
+  esticado, eixos e leitura em HTML, `touch-action: pan-y`). Os rótulos do eixo
+  x das linhas são espaçados para não encostar em 360px, e a leitura das
+  colunas já começa mostrando a semana atual no mês aberto.
+- **Tabela do gráfico.** As tabelas comuns viram blocos abaixo de 560px (seção
+  8.3), mas a `.ac-table` continua tabela, com o cabeçalho, porque a tabela é
+  o gráfico escrito e precisa das colunas para ser lida. Ela fica num
+  `.ac-table-wrap` que rola na horizontal se a tabela não couber.
+- Conferido em 360px e em 1280px, com os oito gráficos de uma análise de
+  teste, sem rolagem horizontal da página.
 
 ## 8.5 Rolagem horizontal permitida
 
-Só dois contêineres rolam na horizontal, e de propósito:
+Só três contêineres rolam na horizontal, e de propósito:
 
 - `.chip-row`, a fileira de categorias e a de origens na tela de novo gasto;
-- `.table-scroll`, o embrulho das tabelas do mês.
+- `.table-scroll`, o embrulho das tabelas do mês;
+- `.ac-table-wrap`, o embrulho da tabela de um gráfico da Análise de IA.
 
 Dentro de modal a fileira de chips quebra em vez de rolar
 (`.modal-form .chip-row`): a largura do modal é decidida pelo conteúdo (ele é
@@ -192,7 +229,7 @@ item de grade do `.modal-backdrop`), e uma fileira que rola na horizontal
 empurraria essa medida para além da tela em 360px, cortando o modal inteiro pela
 direita.
 
-Ambos usam barra fina no tema do site (`scrollbar-width: thin` mais o bloco
+Os três usam barra fina no tema do site (`scrollbar-width: thin` mais o bloco
 `-webkit-scrollbar` para o Safari). **A página em si nunca pode rolar na
 horizontal.**
 

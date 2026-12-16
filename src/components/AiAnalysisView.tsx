@@ -347,7 +347,7 @@ export function AiAnalysisView(props: {
                     ? 'Atualizar análise'
                     : 'Refazer análise'}
             </button>
-            {running && <span className="muted small">Pode levar até um minuto.</span>}
+            {running && <span className="muted small">Pode levar um ou dois minutos.</span>}
           </div>
         )}
         {monthError && <p className="form-error">{monthError}</p>}
