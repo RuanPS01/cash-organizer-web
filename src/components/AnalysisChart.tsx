@@ -4,7 +4,7 @@ import { formatBRL, formatBRLCompact } from '../utils/money';
 import { axisTicks, coord } from '../utils/chart';
 import type { ChartKind } from '../services/aiAnalysis';
 import { buildSpec, pct } from './analysisSpecs';
-import type { BarRow, ChartData, Series, Spec, Table } from './analysisSpecs';
+import type { BarRow, ChartData, Series, Slice, Spec, Table } from './analysisSpecs';
 
 /**
  * Desenho dos gráficos da Análise de IA. A IA escolhe quais entram e escreve o
@@ -13,7 +13,8 @@ import type { BarRow, ChartData, Series, Spec, Table } from './analysisSpecs';
  *
  * Barras, segmentos e colunas são HTML (rótulo sempre legível, sem a escala
  * do SVG); a grade das colunas e as linhas são SVG esticado com os rótulos em
- * HTML por cima, como o `PlanChart`. Todo valor desenhado também está
+ * HTML por cima, como o `PlanChart`. A rosca é SVG quadrado, com o total no
+ * miolo e a legenda em HTML. Todo valor desenhado também está
  * escrito, no rótulo, na leitura por toque ou na tabela de cada gráfico.
  */
 
@@ -125,6 +126,98 @@ function SegmentsChart(props: Extract<Spec, { form: 'segments' }>) {
         )}
       </ul>
     </>
+  );
+}
+
+// Rosca no viewBox 0 0 100 100: raio do meio do anel e espessura dele.
+const PIE_R = 40;
+const PIE_STROKE = 18;
+const PIE_C = 2 * Math.PI * PIE_R;
+// Folga entre as fatias, em unidades do viewBox (uns 2px no tamanho da tela).
+const PIE_GAP = 1.4;
+
+/** Valor do miolo da rosca: inteiro até R$ 10 mil, que ainda cabe; acima, compacto. */
+function centerMoney(cents: number): string {
+  return cents < 1_000_000 ? formatBRL(cents) : formatBRLCompact(cents);
+}
+
+function PieChart(props: { slices: Slice[]; total: number; centerLabel: string }) {
+  const { slices, total } = props;
+  // Fatia realçada: tocar uma fatia ou um item da legenda fixa o realce e
+  // põe o valor dela no miolo; tocar de novo volta ao total. O mouse realça
+  // de passagem, sem mexer no que foi fixado: se a passagem e o clique
+  // usassem o mesmo estado, o clique desfaria o realce que a passagem acabou
+  // de pôr.
+  const [pinned, setPinned] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const active = hovered ?? pinned;
+  const toggle = (i: number) => setPinned((a) => (a === i ? null : i));
+  const hover = (i: number | null) => (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') setHovered(i);
+  };
+  const gap = slices.length > 1 ? PIE_GAP : 0;
+  let start = 0;
+  const arcs = slices.map((s) => {
+    const len = (s.value / total) * PIE_C;
+    const arc = { from: start, len };
+    start += len;
+    return arc;
+  });
+  const shown = active !== null ? slices[active] : null;
+  return (
+    <div className="ac-pie">
+      <div
+        className="ac-pie-ring"
+        role="img"
+        aria-label={slices.map((s) => `${s.label}: ${formatBRL(s.value)}, ${pct(s.value / total)}`).join('; ')}
+      >
+        <svg viewBox="0 0 100 100" aria-hidden>
+          {slices.map((s, i) => {
+            const len = Math.max(0, arcs[i].len - gap);
+            if (len <= 0) return null;
+            return (
+              <circle
+                key={s.key}
+                className={`ac-pie-slice t-${s.tone}${active !== null && active !== i ? ' dim' : ''}`}
+                cx={50}
+                cy={50}
+                r={PIE_R}
+                strokeWidth={PIE_STROKE}
+                strokeDasharray={`${len} ${PIE_C - len}`}
+                strokeDashoffset={-(arcs[i].from + gap / 2)}
+                transform="rotate(-90 50 50)"
+                onClick={() => toggle(i)}
+                onPointerEnter={hover(i)}
+                onPointerLeave={hover(null)}
+              />
+            );
+          })}
+        </svg>
+        <div className="ac-pie-center" aria-hidden>
+          <strong>{centerMoney(shown ? shown.value : total)}</strong>
+          <span>{shown ? pct(shown.value / total) : props.centerLabel}</span>
+        </div>
+      </div>
+      <ul className="ac-pie-legend">
+        {slices.map((s, i) => (
+          <li key={s.key}>
+            <button
+              type="button"
+              className={`ac-pie-key${active === i ? ' active' : ''}`}
+              aria-pressed={pinned === i}
+              onClick={() => toggle(i)}
+              onPointerEnter={hover(i)}
+              onPointerLeave={hover(null)}
+            >
+              <span className={`legend-swatch t-${s.tone}`} aria-hidden />
+              <span className="ac-pie-name">{s.label}</span>
+              <strong>{formatBRL(s.value)}</strong>
+              <span className="ac-pie-share">{pct(s.value / total)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -401,6 +494,8 @@ export function AnalysisChart(props: { kind: ChartKind; title: string; caption: 
         <DataTable table={spec.table} />
       ) : spec.form === 'bars' ? (
         <BarsChart rows={spec.rows} refName={spec.refName} />
+      ) : spec.form === 'pie' ? (
+        <PieChart slices={spec.slices} total={spec.total} centerLabel={spec.centerLabel} />
       ) : spec.form === 'diverging' ? (
         <DivergingChart rows={spec.rows} />
       ) : spec.form === 'segments' ? (

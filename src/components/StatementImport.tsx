@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, FormEvent } from 'react';
 import { Check, FileUp } from 'lucide-react';
 import { readStatementFile, StatementError } from '../utils/statement';
@@ -18,13 +18,12 @@ import {
 } from '../utils/images';
 import { dayKey, monthLabel } from '../utils/dates';
 import { writeErrorMessage } from '../utils/errors';
-import { commitImport, prepareImport } from '../services/imports';
+import { commitImport, importWeeks, prepareImport } from '../services/imports';
 import type { CopyMatch, DraftRow, ImportDraft } from '../services/imports';
 import { categorizeWithAi } from '../services/ai';
 import { findImageRepeats, readImagesWithAi, repeatMatches } from '../services/aiImages';
 import type { ImageReadProgress } from '../services/aiImages';
 import { aiChainUsable, providerMessage } from '../services/aiProviders';
-import { monthWeek } from '../services/months';
 import { useAiConfig } from '../hooks/useMonthData';
 import type { MonthData } from '../hooks/useMonthData';
 import { ImportReview, rowGroup } from './ImportReview';
@@ -102,6 +101,12 @@ export function StatementImport(props: {
   const [tray, setTray] = useState<TrayImage[]>([]);
   const [trayNotice, setTrayNotice] = useState<string | null>(null);
   const nextImageId = useRef(1);
+  // Semana de cada compra pela data dela; muda junto com a data editada na
+  // revisão e com as linhas marcadas.
+  const weeks = useMemo(
+    () => (draft ? importWeeks(draft.rows, currentMonth, data.expenses) : new Map<number, number>()),
+    [draft, currentMonth, data.expenses],
+  );
   // Linhas que o usuário já mexeu: a sugestão da IA que chega depois não
   // passa por cima da escolha dele.
   const touched = useRef(new Set<number>());
@@ -493,7 +498,7 @@ export function StatementImport(props: {
         rows: draft.rows,
         origin: origin ? { id: origin.id, name: origin.name } : null,
         origins: origins.map((o) => ({ id: o.id, name: o.name })),
-        week: monthWeek(data.month),
+        weeks,
         categories,
         format: draft.format,
       });
@@ -647,6 +652,7 @@ export function StatementImport(props: {
           categories={categories}
           origins={origins}
           origin={origin}
+          weeks={weeks}
           ai={aiState}
           notes={readNotes}
           busy={busy}

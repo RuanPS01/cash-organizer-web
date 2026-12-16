@@ -159,14 +159,15 @@ configuração carrega, nenhum dos dois aparece. Só desenha e avisa: o estado
 
 ### `ImportReview`
 
-`props: { draft, categories, origins, origin, ai, notes, busy, error, onRowChange, onToggleAll, onConfirm, onCancel }`
+`props: { draft, categories, origins, origin, weeks, ai, notes, busy, error, onRowChange, onToggleAll, onConfirm, onCancel }`
 
 Revisão dos gastos ("Revisar gastos"): resumo (compras novas, cópias, já no
 app, pagamentos e créditos fora, linhas ilegíveis ou imagens sem gasto), a
 origem, as notas da leitura por imagem (`notes`: o modelo que leu, as
 repetidas, as imagens sem gasto), o estado da IA e uma linha por compra com
-caixa de marcação, descrição editável, valor, data, título original e cartão,
-e a classificação: categoria (com o selo da origem da sugestão e as categorias
+caixa de marcação, descrição editável, valor, data, semana ("sem N", de
+`weeks`, só nas compras que viram lançamento variável), título original e
+cartão, e a classificação: categoria (com o selo da origem da sugestão e as categorias
 novas sugeridas pela IA como "Nova: Nome") ou, na compra parcelada, a escolha
 entre "Fixo N/M" e "Só esta parcela".
 
@@ -185,6 +186,10 @@ com o "repete ... da imagem N") ficam desmarcadas em seções recolhidas (a peç
 `.plan-collapse`). O `onToggleAll(include, group)` vale para um grupo de cada
 vez. No rodapé, os totais de variáveis e de fixos parcelados e o botão que
 importa as marcadas. Exporta `AiRunState`, `ReviewGroup` e `rowGroup`.
+
+O `weeks` vem do `StatementImport`, que o calcula com `importWeeks` (de
+`services/imports.ts`) a cada mudança no rascunho: a semana acompanha a data
+editada e as linhas marcadas, e é a mesma que o `commitImport` grava.
 
 ### `AiSettingsScreen` (Configurações de IA)
 
@@ -218,8 +223,11 @@ motivo. "Adicionar modelo reserva" até seis.
 
 Primeira seção: **renda mensal líquida**, a configuração principal do
 compartimento. O valor é editável no lugar (`EditableMoney` dentro dos totais da
-seção) e salvo por `setMonthlyIncome`, ao lado do previsto de gastos (valor dos
-fixos mais o ideal das categorias) e da sobra prevista.
+seção) e salvo por `setMonthlyIncome`, ao lado da **renda extra do mês**
+(`month.extraIncome`, salva por `setExtraIncome` no mês corrente, desligada
+quando ele não está aberto, zero em todo mês novo), do previsto de gastos
+(valor dos fixos mais o ideal das categorias) e da sobra prevista, que já conta
+a renda extra. Erro ao salvar a renda extra aparece embaixo dos totais.
 
 Depois vêm o cadastro de gastos fixos (com modal completo: nome, descrição,
 valor, origem e parcela; a lista mostra o selo da origem ao lado do nome, o
@@ -397,8 +405,8 @@ Card "Resumo do mês": uma linha só, a do mês visualizado, com gasto,
 referência, percentual, barra e a linha de detalhe com fixos, variáveis e o
 restante (ou o quanto passou, em vermelho).
 
-A referência é a **renda líquida do mês** (`month.income`) quando ela está
-informada, e é isso que o título diz ("total gasto x renda"). É a renda que
+A referência é a **renda do mês** (`monthIncome(month)`: a renda líquida mais a
+renda extra do mês) quando ela está informada, e é isso que o título diz ("total gasto x renda"). É a renda que
 responde "quanto sobrou": gasto fixo novo aumenta o gasto sem aumentar a renda,
 então o restante cai na hora. Sem renda informada, a referência volta a ser o
 ideal planejado (soma dos valores dos fixos mais o ideal das categorias) e o
@@ -418,7 +426,9 @@ outro lugar, reutilize em vez de copiar.
 `props: { compartmentId, ym, data, categories, origins }`
 
 Histórico do mês exibido na aba Adicionar, com duas subabas: **Variáveis**
-(padrão, do lançamento mais recente para o mais antigo) e **Fixos**. Tem barra
+(padrão, do dia mais recente para o mais antigo e, dentro do dia, do cadastro
+mais recente para o mais antigo, pelo `addedAt`, em `historyOrder`) e
+**Fixos**. Tem barra
 de busca (sem acento e sem caixa, cobrindo também o nome da origem nas duas
 subabas) e, na aba de variáveis, filtros de categoria, origem e faixa de data.
 Na subaba de fixos o selo da origem aparece ao lado do status, sem botão de
@@ -432,8 +442,9 @@ gasto, semana, categoria e origem em um formulário só; o X abre a confirmaçã
 exclusão. Os
 selos de categoria e de origem são apenas leitura, e um lançamento sem origem
 mostra o selo apagado "sem origem". A data só vai para o patch quando muda de
-dia, levando a hora original junto (`updateVariableExpense` deriva a semana da
-data).
+dia, levando a hora original junto; a semana tem campo próprio e só vai para o
+patch quando muda. Editar não mexe no `addedAt`, então o lançamento editado
+continua no mesmo lugar dentro do dia.
 
 **Reclassificação em lote.** O botão de seleção na barra de busca liga o modo de
 lote: cada item ganha uma caixa de marcação (`.check-box`), os botões de editar e
@@ -509,24 +520,27 @@ tem a lista, e a seção diz isso em vez de fingir um mês sem origens.
 
 ### `components/AiAnalysisView.tsx`
 
-`props: { compartmentId, viewMonth, data, onOpenAiSettings }`
+`props: { compartmentId, viewMonth, data, origins, onOpenAiSettings }`
 
 Subaba Análise de IA das Estatísticas, para o mês visualizado (aberto ou
 fechado). Calcula as métricas ao vivo (`computeInsights` com o
 `useAnalysisContext`), assina a análise gravada (`useAiAnalysis`) e compara a
 assinatura dos dados (`sha256Hex(dataSignature(...))`) com a da análise para
-saber se ela ficou para trás. Mostra, nesta ordem:
+saber se ela ficou para trás. O `origins` (cadastro) diz quais origens têm o
+ícone de investimento: o gasto fixo pago por uma delas conta como dinheiro
+guardado. Mostra, nesta ordem:
 
 - cabeçalho "Análise de {mês}" com o modelo e o dia em que foi gerada, o aviso
   de que os lançamentos mudaram, e o botão "Gerar análise do mês",
   "Atualizar análise" (desatualizada, botão primário) ou "Refazer análise".
   Sem IA, o atalho "configurar IA"; mês sem gasto e sem renda, o aviso;
 - os quatro indicadores (`KpiRow`, interno): gasto projetado (ou do mês) com a
-  diferença para a média, taxa de poupança contra a referência de 20%, sobra
-  projetada e parcelas no mês. Com análise gravada, os números são os do
+  diferença para a média, taxa de poupança contra a referência de 20% (com o
+  valor guardado em planejamentos e investimentos), sobra projetada (com a
+  renda, marcada "com extra" quando o mês tem renda extra) e parcelas no mês. Com análise gravada, os números são os do
   retrato gravado, para o texto e os indicadores falarem da mesma coisa;
 - o corpo (`AnalysisBody`, interno): o resumo com o selo do tom, os destaques,
-  os gráficos escolhidos pela IA, as recomendações (com a economia mensal
+  os gráficos escolhidos pela IA (no `AnalysisChartGrid`), as recomendações (com a economia mensal
   estimada somada), as previsões, as comparações e o rodapé com as
   referências e o aviso de que não é recomendação de investimento.
 
@@ -540,13 +554,29 @@ o resultado, e o erro fica preso ao mês em que aconteceu. Ver
 gráfico da análise: título e comentário da IA, o desenho e o botão "Ver
 tabela" / "Ver gráfico", que troca o desenho pela tabela equivalente. O
 `buildSpec(kind, data)` de `analysisSpecs.ts` transforma o retrato do mês na
-forma do gráfico (barras, divergente, segmentos, colunas ou linhas), com
+forma do gráfico (barras, rosca, divergente, segmentos, colunas ou linhas), com
 rótulos, séries e tabela; os desenhos são internos do `AnalysisChart`
-(`BarsChart`, `DivergingChart`, `SegmentsChart`, `ColumnsChart`,
+(`BarsChart`, `PieChart`, `DivergingChart`, `SegmentsChart`, `ColumnsChart`,
 `LinesChart`), com a leitura por toque ou teclado (`useActive` e `Readout`) nas
-colunas e nas linhas. Colunas e linhas reaproveitam as peças do `PlanChart`
+colunas e nas linhas. A rosca (`PieChart`) tem o total no miolo e a legenda em
+botões: tocar uma fatia ou um item fixa o realce (as outras fatias apagam e o
+miolo mostra o valor e a fatia dela), e o mouse realça de passagem sem mexer
+no que foi fixado. Colunas e linhas reaproveitam as peças do `PlanChart`
 (`.plan-chart-*`) e a escala de `utils/chart.ts`. O catálogo está em
 [12-analise-de-ia.md](12-analise-de-ia.md), seção 12.6.
+
+### `components/AnalysisChartGrid.tsx`
+
+`AnalysisChartGrid` (`props: { charts, data }`) monta os cards de gráfico. No
+celular, um embaixo do outro, na ordem da IA. A partir de 960px, duas colunas
+independentes: cada card vai para o pé da coluna mais curta, na ordem da IA,
+pela altura medida (`offsetHeight`) com a largura da coluna. Assim os dois
+primeiros ficam lado a lado no topo e nenhum card deixa vão embaixo de si,
+como deixava a grade de linhas. A distribuição só é refeita quando a lista
+muda, quando a largura da área muda e quando as fontes terminam de carregar:
+abrir a tabela de um gráfico faz o card crescer na própria coluna, sem pular
+para a outra no meio da leitura. Gráfico sem dados (`buildSpec` nulo) fica de
+fora.
 
 ### `StatusSelect` (interno do `MonthScreen`)
 
@@ -620,7 +650,9 @@ dela, e devolve o uso por categoria e por origem, usando `fixedEntryAmount` nos
 fixos), `closeMonth` (antes de avançar as parcelas, grava no plano em curso o
 mês que fechou e acerta as parcelas e o valor do próximo mês do gasto fixo de
 planejamento), `monthWeek` (semana corrente do mês, 1 quando o campo não
-existe) e `setCurrentWeek` (vira a semana e marca quando isso aconteceu).
+existe), `setCurrentWeek` (vira a semana e marca quando isso aconteceu),
+`monthIncome` (renda do mês para as contas: `income` mais `extraIncome`) e
+`setExtraIncome` (grava a renda extra no mês aberto).
 
 ### `services/origins.ts`
 
@@ -633,9 +665,9 @@ mês. O `OriginInput` leva nome, ícone, cor e `idealAmount`.
 
 ### `services/expenses.ts`
 
-Lançamentos: `addVariableExpense` (aceita `originId` e `originName`),
-`updateVariableExpense` (valor, descrição, classificação e data, que grava
-`createdAt` e `week` juntos), `updateVariableExpenses` (mesma classificação em
+Lançamentos: `addVariableExpense` (aceita `originId` e `originName`, e grava o
+`addedAt` do cadastro), `updateVariableExpense` (valor, descrição,
+classificação, data e semana; não toca no `addedAt`), `updateVariableExpenses` (mesma classificação em
 vários lançamentos, em `writeBatch` de até 400 por vez), `deleteVariableExpense`.
 Gastos fixos: `addFixedExpense` (devolve o id) e `saveFixedExpense` (gravam o
 cadastro completo, origem inclusive, e refletem na linha do mês em aberto),

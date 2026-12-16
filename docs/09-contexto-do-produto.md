@@ -47,6 +47,10 @@ guarda uma cópia da renda que valia nele, para o mês fechado continuar
 comparável. Não informada (zero), o resumo do mês volta a comparar o gasto com
 o previsto.
 
+**Renda extra do mês.** O que entra só naquele mês (um bico, um bônus, uma
+venda). Fica no mês, não no compartimento: vem em zero, soma com a renda
+líquida em todas as contas do mês e volta a zero quando o mês vira.
+
 **Gasto fixo.** Conta que se repete todo mês (aluguel, internet, mensalidade). O
 valor cadastrado é o previsto dele: gasto fixo não tem gasto ideal separado,
 porque uma conta que se repete já é o próprio planejamento. Pode ser parcelado
@@ -136,6 +140,8 @@ linha `Pendente`.
 | Adicionar gasto é a tela inicial | é a ação feita várias vezes por dia; as outras são semanais ou mensais |
 | Valor em campo grande com `autoFocus` | o lançamento típico é valor mais categoria, nada mais |
 | Semana virada pelo usuário, não pelo calendário | a semana de quem usa o app começa quando ele diz que começou (o mês vira no dia que ele fecha as contas, não no dia 1); quatro semanas fixas mantêm a comparação entre meses direta |
+| Gasto importado cai na semana da data dele | a importação traz semanas de compras de uma vez; jogar tudo na semana corrente deixaria as outras vazias e a projeção do mês sem sentido. As semanas contam de 7 em 7 dias a partir do 5º dia útil do mês (o dia do salário) ou da compra mais antiga, o que vier primeiro |
+| Histórico do mesmo dia na ordem de cadastro | é a ordem em que a pessoa lembra de ter lançado; a hora do relógio de um gasto com data escolhida não diz nada |
 | Aviso de domingo em vez de virada automática | lembrar é barato e reversível, virar sozinho mexeria na conta da semana sem o usuário pedir |
 | Ideal semanal é o ideal do mês dividido por 4 | mesma razão: previsibilidade acima de exatidão de calendário |
 | Virada bloqueada por linha `Pendente` | força revisar cada conta antes de fechar o mês |

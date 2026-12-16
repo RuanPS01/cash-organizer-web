@@ -27,6 +27,27 @@ type Tab = 'variable' | 'fixed';
 const DAY_START = new Date(2000, 0, 1, 0, 0, 0, 0);
 const DAY_END = new Date(2000, 0, 1, 23, 59, 59, 999);
 
+/** Meia-noite do dia do lançamento, para comparar só o dia. */
+function dayStart(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/**
+ * Do dia mais recente para o mais antigo e, dentro do dia, do cadastro mais
+ * recente para o mais antigo (`addedAt`). A hora do `createdAt` não serve
+ * para isso: um gasto de data escolhida leva a hora do relógio daquele
+ * cadastro, que pode ser de outro dia. O lançamento antigo, sem `addedAt`,
+ * cai no `createdAt`.
+ */
+function historyOrder(a: VariableExpense, b: VariableExpense): number {
+  return (
+    dayStart(b.createdAt) - dayStart(a.createdAt) ||
+    (b.addedAt ?? b.createdAt) - (a.addedAt ?? a.createdAt) ||
+    b.createdAt - a.createdAt
+  );
+}
+
 /**
  * Busca sem acento e sem caixa: quem procura "cafe" precisa achar "Café",
  * senão a barra parece quebrada em metade das descrições em português.
@@ -211,7 +232,7 @@ export function ExpenseHistory(props: {
           `${e.description} ${e.categoryName} ${originName ?? ''} ${e.originName ?? ''}`,
         ).includes(term);
       })
-      .sort((a, b) => b.createdAt - a.createdAt);
+      .sort(historyOrder);
   }, [data.expenses, search, categoryFilter, originFilter, from, to, originById]);
 
   const fixedEntries = useMemo(() => {

@@ -14,7 +14,9 @@ import {
   setDefaultCategory,
 } from '../services/expenses';
 import type { FixedExpenseInput } from '../services/expenses';
+import { setExtraIncome } from '../services/months';
 import { formatBRL } from '../utils/money';
+import { writeErrorMessage } from '../utils/errors';
 import { EditableMoney, EditableText, MoneyInput, ConfirmModal } from './shared';
 import { ManageOrigins } from './ManageOrigins';
 import { OriginIcon } from './OriginIcon';
@@ -226,6 +228,19 @@ export function ManageScreen(props: {
   // tom, então o mapa liga um ao outro sem varrer a lista a cada gasto fixo.
   const originById = useMemo(() => new Map(origins.map((o) => [o.id, o])), [origins]);
 
+  // Renda extra: é do mês corrente, e só enquanto ele está aberto. A virada
+  // cria o mês novo sem ela, que é o "volta a zero".
+  const monthOpen = monthData.month?.status === 'open';
+  const extraIncome = monthData.month?.extraIncome ?? 0;
+  const totalIncome = monthlyIncome + extraIncome;
+  const [incomeError, setIncomeError] = useState<string | null>(null);
+  const saveExtraIncome = (cents: number) => {
+    setIncomeError(null);
+    setExtraIncome(compartmentId, currentMonth, cents).catch((err) =>
+      setIncomeError(err instanceof Error && !('code' in err) ? err.message : writeErrorMessage(err)),
+    );
+  };
+
   const [fixedModal, setFixedModal] = useState<'closed' | 'new' | FixedExpense>('closed');
   const [catName, setCatName] = useState('');
   const [catIdeal, setCatIdeal] = useState(0);
@@ -312,21 +327,34 @@ export function ManageScreen(props: {
             />
           </span>
           <span>
+            <span className="muted small">Renda extra do mês</span>
+            <EditableMoney
+              valueCents={extraIncome}
+              disabled={!monthOpen}
+              muted={extraIncome === 0}
+              onSave={saveExtraIncome}
+            />
+          </span>
+          <span>
             <span className="muted small">Previsto de gastos</span>
             <strong>{formatBRL(totals.planned)}</strong>
           </span>
-          {monthlyIncome > 0 && (
+          {totalIncome > 0 && (
             <span>
               <span className="muted small">Sobra prevista</span>
-              <strong className={monthlyIncome - totals.planned < 0 ? 'neg' : ''}>
-                {formatBRL(monthlyIncome - totals.planned)}
+              <strong className={totalIncome - totals.planned < 0 ? 'neg' : ''}>
+                {formatBRL(totalIncome - totals.planned)}
               </strong>
             </span>
           )}
         </div>
+        {incomeError && <p className="form-error">{incomeError}</p>}
         <p className="card-hint">
-          O previsto soma os gastos fixos (o valor deles já é o previsto) com o gasto ideal das
-          categorias variáveis.
+          A renda extra (um bico, um bônus, uma venda) soma com a renda só no mês corrente e
+          volta a zero quando o mês vira.{' '}
+          {monthOpen ? '' : 'Ela fica disponível quando o mês corrente estiver aberto. '}O previsto
+          soma os gastos fixos (o valor deles já é o previsto) com o gasto ideal das categorias
+          variáveis.
         </p>
       </section>
 

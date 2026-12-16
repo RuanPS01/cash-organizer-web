@@ -11,7 +11,8 @@ import type { AnalysisTone, Priority, StoredAnalysis } from '../services/aiAnaly
 import { aiChainUsable, providerMessage } from '../services/aiProviders';
 import { useAiAnalysis, useAiConfig, useAnalysisContext } from '../hooks/useMonthData';
 import type { MonthData } from '../hooks/useMonthData';
-import { AnalysisChart } from './AnalysisChart';
+import { AnalysisChartGrid } from './AnalysisChartGrid';
+import type { Origin } from '../types';
 
 const TONE_LABEL: Record<AnalysisTone, string> = {
   positivo: 'No caminho',
@@ -59,14 +60,18 @@ function KpiRow(props: { m: MonthInsights }) {
           <strong className={m.savingsRate === null ? '' : m.savingsRate >= 0.2 ? 'pos' : m.savingsRate < 0.1 ? 'neg' : ''}>
             {m.savingsRate === null ? 'sem renda' : pct(m.savingsRate)}
           </strong>
-          <span className="kpi-sub">referência: 20% da renda</span>
+          <span className="kpi-sub">
+            {m.saved > 0 ? `${formatBRL(m.saved)} guardado; ref. 20%` : 'referência: 20% da renda'}
+          </span>
         </div>
         <div>
           <span className="muted">{m.open ? 'Sobra projetada' : 'Sobra do mês'}</span>
           <strong className={m.income <= 0 ? '' : m.projected.balance >= 0 ? 'pos' : 'neg'}>
             {m.income > 0 ? formatBRL(m.projected.balance) : 'sem renda'}
           </strong>
-          <span className="kpi-sub">{m.income > 0 ? `renda ${formatBRL(m.income)}` : 'informe a renda em Gerenciar'}</span>
+          <span className="kpi-sub">{m.income > 0
+              ? `renda ${formatBRL(m.income)}${(m.extraIncome ?? 0) > 0 ? ' com extra' : ''}`
+              : 'informe a renda em Gerenciar'}</span>
         </div>
         <div>
           <span className="muted">Parcelas no mês</span>
@@ -85,8 +90,13 @@ function KpiRow(props: { m: MonthInsights }) {
 }
 
 function AnalysisBody(props: { stored: StoredAnalysis }) {
-  const { analysis, insights } = props.stored;
-  const data = { insights, split: props.stored.split, analysis };
+  const { analysis } = props.stored;
+  // Estável entre renders: a grade dos gráficos remede os cards quando os
+  // dados mudam, e um objeto novo a cada render a faria remedir à toa.
+  const data = useMemo(
+    () => ({ insights: props.stored.insights, split: props.stored.split, analysis: props.stored.analysis }),
+    [props.stored],
+  );
   const totalSaving = analysis.recommendations.reduce((s, r) => s + (r.monthlySaving ?? 0), 0);
 
   return (
@@ -117,9 +127,7 @@ function AnalysisBody(props: { stored: StoredAnalysis }) {
         </section>
       )}
 
-      {analysis.charts.map((c) => (
-        <AnalysisChart key={c.kind} kind={c.kind} title={c.title} caption={c.caption} data={data} />
-      ))}
+      {analysis.charts.length > 0 && <AnalysisChartGrid charts={analysis.charts} data={data} />}
 
       {analysis.recommendations.length > 0 && (
         <section className="card">
@@ -220,9 +228,11 @@ export function AiAnalysisView(props: {
   compartmentId: string;
   viewMonth: string;
   data: MonthData;
+  /** Cadastro de origens: a de ícone de investimento marca o gasto fixo como guardado. */
+  origins: Origin[];
   onOpenAiSettings: () => void;
 }) {
-  const { compartmentId, viewMonth, data } = props;
+  const { compartmentId, viewMonth, data, origins } = props;
   const ai = useAiConfig(compartmentId);
   const aiReady = aiChainUsable(ai.config.chain);
   const { loading, stored } = useAiAnalysis(compartmentId, viewMonth);
@@ -238,6 +248,11 @@ export function AiAnalysisView(props: {
     [],
   );
 
+  const investmentOrigins = useMemo(
+    () => origins.filter((o) => o.icon === 'investment').map((o) => o.id),
+    [origins],
+  );
+
   const live = useMemo(() => {
     if (data.loading || !data.month || !ctx.context) return null;
     return computeInsights({
@@ -248,9 +263,10 @@ export function AiAnalysisView(props: {
       originEntries: data.originEntries,
       expenses: data.expenses,
       ...ctx.context,
+      investmentOrigins,
       now: Date.now(),
     });
-  }, [data, ctx.context, viewMonth]);
+  }, [data, ctx.context, viewMonth, investmentOrigins]);
 
   useEffect(() => {
     let cancelled = false;

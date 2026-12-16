@@ -261,6 +261,25 @@ export async function setCurrentWeek(
 }
 
 /**
+ * Renda do mês para as contas: a renda líquida mais a renda extra do mês.
+ * Mês sem os campos (criado antes deles) vale zero em cada um.
+ */
+export function monthIncome(month: Pick<MonthDoc, 'income' | 'extraIncome'> | null | undefined): number {
+  return (month?.income ?? 0) + (month?.extraIncome ?? 0);
+}
+
+/**
+ * Renda extra do mês em aberto, em centavos. Fica só no documento do mês, e
+ * não no cadastro: o mês seguinte nasce sem ela.
+ */
+export async function setExtraIncome(compartmentId: string, ym: string, cents: number): Promise<void> {
+  if (!(await isMonthOpen(compartmentId, ym))) {
+    throw new Error('O mês de referência não está aberto. Abra o mês na aba Pagamento e tente de novo.');
+  }
+  await updateDoc(monthRef(compartmentId, ym), { extraIncome: Math.max(0, Math.round(cents)) });
+}
+
+/**
  * Renda mensal líquida gravada no cadastro do compartimento, em centavos.
  * Cadastro sem a chave (compartimento criado antes da renda existir) vale
  * zero, que é o mesmo que "renda não informada".
@@ -382,20 +401,22 @@ export async function setOpenMonth(
     }
   }
   // set sem merge sobrescreve o doc do mês, limpando closedAt e totals de um
-  // mês que já tinha sido fechado. A semana corrente e a renda viajam junto
-  // com o conteúdo: mover a referência é corrigir o mês de lugar, não
-  // recomeçá-lo. Mês de origem sem renda gravada (criado antes do campo) pega
+  // mês que já tinha sido fechado. A semana corrente e a renda (com a extra)
+  // viajam junto com o conteúdo: mover a referência é corrigir o mês de
+  // lugar, não recomeçá-lo. Mês de origem sem renda gravada (criado antes do campo) pega
   // a do cadastro, que é a mesma que o destino receberia se nascesse agora.
   const semana = monthWeek(
     fromMonth.exists() ? ({ id: fromYm, ...fromMonth.data() } as MonthDoc) : null,
   );
   const income =
     (fromMonth.data()?.income as number | undefined) ?? (await compartmentIncome(compartmentId));
+  const extraIncome = fromMonth.data()?.extraIncome as number | undefined;
   prepara.push((b) =>
     b.set(monthRef(compartmentId, toYm), {
       status: 'open',
       currentWeek: semana,
       income,
+      ...(extraIncome ? { extraIncome } : {}),
     } satisfies Omit<MonthDoc, 'id'>),
   );
   await commitInChunks(prepara);

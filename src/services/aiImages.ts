@@ -20,7 +20,7 @@
  * previsível) sem perder a repetição entre grupos. Ver docs/11-importacao-e-ia.md.
  */
 import { parseAmountCents, parseDayKey } from '../utils/csv';
-import { dayKeyLabel } from '../utils/dates';
+import { dayKeyLabel, daysBetween } from '../utils/dates';
 import { formatBRL } from '../utils/money';
 import { merchantKey, parseInstallment, splitTitleInstallment, tidyTitle } from '../utils/statement';
 import type { Installment, ParsedStatement, StatementItem } from '../utils/statement';
@@ -271,10 +271,6 @@ export async function readImagesWithAi(
 // Repetidos entre imagens
 // ---------------------------------------------------------------------------
 
-function daysBetween(a: string, b: string): number {
-  return Math.abs(Date.parse(`${a}T12:00:00`) - Date.parse(`${b}T12:00:00`)) / 86_400_000;
-}
-
 /**
  * Comparação exata, sem IA: mesma data, mesmo valor e mesmo estabelecimento
  * em imagens diferentes. Pega o caso mais comum (prints que se sobrepõem) e é
@@ -325,7 +321,7 @@ function readRepeats(raw: unknown, items: StatementItem[]): Map<number, number> 
     const a = items[i];
     const b = items[igualA];
     if (!a || !b || a.image?.number === b.image?.number) continue;
-    if (a.amount !== b.amount || daysBetween(a.date, b.date) > REPEAT_MAX_DAYS) continue;
+    if (a.amount !== b.amount || Math.abs(daysBetween(a.date, b.date)) > REPEAT_MAX_DAYS) continue;
     out.set(i, igualA);
   }
   return out;

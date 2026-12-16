@@ -199,8 +199,9 @@ todas as linhas.
 - cria as categorias novas escolhidas (uma por nome, reaproveitando a existente
   de mesmo nome sem caixa nem acento), com ideal zero;
 - compra à vista marcada: lançamento variável no mês em aberto, com
-  `createdAt` na data da compra, a **semana corrente** do mês, a origem da
-  fatura e `importKey`;
+  `createdAt` na data da compra, a **semana da data da compra**
+  (`input.weeks`, ver abaixo), `addedAt` decrescente na ordem da revisão, a
+  origem da fatura e `importKey`;
 - compra parcelada marcada como fixo: gasto fixo (cadastro e linha do mês, com
   status `Pendente`), com a parcela da fatura, a origem e `importKey`;
 - compra desmarcada: só o registro, como `skipped`;
@@ -208,6 +209,30 @@ todas as linhas.
   operações sem partir uma compra entre dois lotes. Se a rede cair no meio,
   nenhum lançamento fica sem registro (entraria de novo) e nenhum registro fica
   sem lançamento (sumiria para sempre).
+
+### Semana e ordem dos lançamentos importados
+
+`importWeeks(rows, ym, monthExpenses)` dá a semana de cada linha que vira
+lançamento variável (marcada e à vista ou "Só esta parcela"). A semana 1
+começa na **âncora**: o 5º dia útil do mês do app (`nthBusinessDay(ym, 5)`, em
+`utils/dates.ts`, que conta de segunda a sexta e pula os feriados nacionais:
+os de data fixa e a Sexta-feira Santa, calculada pela Páscoa) ou o gasto mais
+antigo, o que vier primeiro. O gasto mais antigo considera as linhas da
+importação e os lançamentos que o mês já tem, para duas importações do mesmo
+mês contarem as semanas do mesmo ponto. Cada semana tem 7 dias corridos
+(`daysBetween`), e o que passa da 4ª fica na 4ª. A revisão mostra a semana de
+cada linha ("sem N") e recalcula quando a data ou a marcação mudam.
+
+Por que o 5º dia útil: é o prazo de pagamento do salário (CLT, art. 459), o
+começo prático do mês de quem recebe nele. Quando a importação traz compras
+de antes disso (a fatura que fecha no meio do mês anterior, por exemplo), a
+primeira compra é quem abre a semana 1. Sábado não conta como dia útil aqui,
+como no uso dos bancos.
+
+A ordem no histórico vem do `addedAt` (ver 06): a importação inteira é um
+cadastro, e dentro dela a primeira linha da revisão recebe o maior valor,
+para as compras do mesmo dia aparecerem no histórico na mesma ordem em que
+estavam na revisão.
 
 A semana é a corrente, como no lançamento à mão: no app a semana é contada pelo
 usuário e não pelo calendário (ver [09-contexto-do-produto.md](09-contexto-do-produto.md)).

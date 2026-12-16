@@ -7,7 +7,7 @@
  * Valores em centavos, frações de 0 a 1. O resultado é JSON puro (sem Map,
  * sem Date), porque vai gravado junto da análise como retrato do mês.
  */
-import { computeTotals, fixedEntryAmount, monthWeek } from './months';
+import { computeTotals, fixedEntryAmount, monthIncome, monthWeek } from './months';
 import { merchantKey, tidyTitle } from '../utils/statement';
 import { dayKey } from '../utils/dates';
 import { IGNORED_STATUS, MONTH_WEEKS } from '../types';
@@ -43,6 +43,11 @@ export interface AnalysisSource {
   prevExpenses: VariableExpense[];
   /** Quando o mês anterior foi fechado: é o começo deste. */
   prevClosedAt: number | null;
+  /**
+   * Origens cadastradas com o ícone de investimento: o gasto fixo pago por
+   * uma delas é dinheiro guardado, não conta (`isInvestment`).
+   */
+  investmentOrigins?: string[];
   now: number;
 }
 
@@ -64,6 +69,11 @@ export interface FixedInsight {
   status: string;
   /** Gasto fixo de planejamento: dinheiro guardado, não conta a pagar. */
   plan: boolean;
+  /**
+   * Gasto fixo de investimento (aporte, reserva, previdência), reconhecido
+   * pela origem ou pelo nome (`isInvestment`): também é dinheiro guardado.
+   */
+  investment: boolean;
   /** "3 de 10" na compra parcelada; null no gasto fixo comum. */
   installment: string | null;
   ignored: boolean;
@@ -81,13 +91,16 @@ export interface MonthInsights {
   week: number;
   /** Fração do mês já decorrida (1 no mês fechado). */
   elapsed: number;
+  /** Renda do mês, já com a renda extra. */
   income: number;
+  /** Parte da renda que é renda extra, só deste mês (ausente nas análises antigas). */
+  extraIncome?: number;
   /** Gasto do mês: fixos (com os de planejamento) mais variáveis. */
   spent: number;
   fixed: number;
   variable: number;
   varIdeal: number;
-  /** Guardado nos gastos fixos de planejamento. */
+  /** Guardado nos gastos fixos de planejamento e de investimento. */
   saved: number;
   /** Gasto sem o que foi guardado: o que de fato foi consumido. */
   consumption: number;
@@ -136,6 +149,30 @@ const RECURRING_TOLERANCE = 0.1;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
+}
+
+// Palavras que marcam um gasto fixo como investimento, sem acento e sem
+// caixa. Cada uma é palavra inteira (ou começo de palavra, nas com \w*), para
+// "aplicação" não pegar "aplicativo" e "ações" não pegar "doações".
+const INVESTMENT_WORDS =
+  /\b(invest\w*|aplicac(ao|oes)|aporte\w*|poupanca|reserva|previdencia privada|pgbl|vgbl|tesouro|cdb|lci|lca|acoes|fii|fiis|renda fixa|caixinha|cofrinho|cripto\w*|bitcoin)\b/;
+
+function foldText(text: string): string {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
+/**
+ * Gasto fixo que é investimento, e portanto dinheiro guardado e não conta:
+ * pago por uma origem com o ícone de investimento ou com nome ou descrição de
+ * investimento ("Aporte Tesouro", "Reserva de emergência", "Caixinha"). O
+ * gasto fixo de planejamento já conta como guardado por si.
+ */
+export function isInvestment(
+  fixed: Pick<FixedEntry, 'name' | 'description' | 'originId'>,
+  investmentOrigins: ReadonlySet<string>,
+): boolean {
+  if (fixed.originId && investmentOrigins.has(fixed.originId)) return true;
+  return INVESTMENT_WORDS.test(foldText(`${fixed.name} ${fixed.description ?? ''}`));
 }
 
 /**
@@ -201,7 +238,7 @@ export function computeInsights(source: AnalysisSource): MonthInsights {
   const { month, fixedEntries, categoryEntries, originEntries, expenses, history } = source;
   const totals = month?.totals ?? computeTotals(fixedEntries, categoryEntries, expenses, originEntries);
   const open = month?.status === 'open';
-  const income = month?.income ?? 0;
+  const income = monthIncome(month);
   const ignoredOrigins = new Set(originEntries.filter((o) => o.status === IGNORED_STATUS).map((o) => o.id));
   // Os lançamentos que contam: os de origem ignorada estão fora do gasto do
   // mês e ficam fora das métricas também.
@@ -210,8 +247,10 @@ export function computeInsights(source: AnalysisSource): MonthInsights {
   const fixed = totals.fixedActual;
   const variable = totals.varActual;
   const spent = fixed + variable;
+  const investmentOrigins = new Set(source.investmentOrigins ?? []);
+  const keeps = (f: FixedEntry) => Boolean(f.planId) || isInvestment(f, investmentOrigins);
   const saved = fixedEntries
-    .filter((f) => f.planId && f.status !== IGNORED_STATUS)
+    .filter((f) => keeps(f) && f.status !== IGNORED_STATUS)
     .reduce((s, f) => s + fixedEntryAmount(f), 0);
 
   const avg =
@@ -224,7 +263,15 @@ export function computeInsights(source: AnalysisSource): MonthInsights {
         }
       : null;
 
-  const elapsed = elapsedOf(source);
+  // Compra importada cai na semana da data dela, que pode estar à frente da
+  // semana que o usuário virou no app. O mês já foi pelo menos até o meio da
+  // última semana com gasto, senão a projeção esticaria um mês quase inteiro
+  // de compras como se fosse o começo dele.
+  const lastWeek = counted.reduce((w, e) => Math.max(w, clamp(e.week, 1, MONTH_WEEKS)), 0);
+  const elapsed =
+    open && lastWeek > monthWeek(month)
+      ? Math.max(elapsedOf(source), (lastWeek - 0.5) / MONTH_WEEKS)
+      : elapsedOf(source);
   const projectedVariable = open
     ? projectVariable(variable, elapsed, avg?.variable ?? (totals.varIdeal || null))
     : variable;
@@ -232,7 +279,7 @@ export function computeInsights(source: AnalysisSource): MonthInsights {
   const projected = { variable: projectedVariable, spent: projectedSpent, balance: income - projectedSpent };
 
   const installmentLines = fixedEntries.filter(
-    (f) => !f.planId && (f.installmentTotal ?? 0) > 0 && f.status !== IGNORED_STATUS,
+    (f) => !keeps(f) && (f.installmentTotal ?? 0) > 0 && f.status !== IGNORED_STATUS,
   );
   const installmentsTotal = installmentLines.reduce((s, f) => s + f.amount, 0);
 
@@ -259,6 +306,7 @@ export function computeInsights(source: AnalysisSource): MonthInsights {
       amount: fixedEntryAmount(f),
       status: f.status,
       plan: Boolean(f.planId),
+      investment: !f.planId && isInvestment(f, investmentOrigins),
       installment:
         (f.installmentTotal ?? 0) > 0 ? `${f.installmentCurrent ?? 1} de ${f.installmentTotal}` : null,
       ignored: f.status === IGNORED_STATUS,
@@ -318,6 +366,7 @@ export function computeInsights(source: AnalysisSource): MonthInsights {
     week: monthWeek(month),
     elapsed,
     income,
+    extraIncome: month?.extraIncome ?? 0,
     spent,
     fixed,
     variable,
@@ -360,7 +409,7 @@ export function computeInsights(source: AnalysisSource): MonthInsights {
  */
 export function dataSignature(source: Pick<AnalysisSource, 'month' | 'fixedEntries' | 'categoryEntries' | 'originEntries' | 'expenses'>): string {
   const parts = [
-    `i:${source.month?.income ?? 0}|s:${source.month?.status ?? ''}`,
+    `i:${source.month?.income ?? 0}|x:${source.month?.extraIncome ?? 0}|s:${source.month?.status ?? ''}`,
     ...source.fixedEntries.map((f) => `f:${f.id}|${f.amount}|${f.status}|${f.paidAmount ?? ''}`).sort(),
     ...source.categoryEntries.map((c) => `c:${c.id}|${c.idealAmount}|${c.status}`).sort(),
     ...source.originEntries.map((o) => `o:${o.id}|${o.idealAmount ?? 0}|${o.status}`).sort(),
@@ -384,9 +433,9 @@ export interface BudgetClassification {
  * Divisão do mês na regra 50/30/20 (Elizabeth Warren e Amelia Warren Tyagi,
  * "All Your Worth", 2005): necessidades, desejos e poupança, cada uma como
  * fração da renda. A IA só diz a que grupo cada nome pertence; os valores
- * são as contas do app. O gasto fixo de planejamento é poupança por
- * definição, e a sobra projetada do mês também entra em poupança, porque é o
- * dinheiro que não foi gasto.
+ * são as contas do app. O gasto fixo de planejamento e o de investimento são
+ * poupança por definição, e a sobra projetada do mês também entra em
+ * poupança, porque é o dinheiro que não foi gasto.
  *
  * Sem renda, a base vira o gasto do mês, e a divisão mostra só a proporção
  * entre os grupos.
@@ -416,7 +465,7 @@ export function budgetSplit(insights: MonthInsights, cls: BudgetClassification):
   };
   for (const f of insights.fixedItems) {
     if (f.ignored) continue;
-    if (f.plan) split.savings += f.amount;
+    if (f.plan || f.investment) split.savings += f.amount;
     else put(f.name, f.amount);
   }
   // Os variáveis entram pela projeção: a mesma proporção do realizado,

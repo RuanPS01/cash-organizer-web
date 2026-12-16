@@ -23,7 +23,14 @@ import type { WriteBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { sha256Hex } from '../utils/crypto';
 import { normalizeText } from '../utils/csv';
-import { addMonthsKey, dateFromDayKey, dayKey, dayKeyFullLabel } from '../utils/dates';
+import {
+  addMonthsKey,
+  dateFromDayKey,
+  dayKey,
+  dayKeyFullLabel,
+  daysBetween,
+  nthBusinessDay,
+} from '../utils/dates';
 import {
   installmentImportKey,
   merchantHead,
@@ -35,6 +42,7 @@ import {
 import type { ParsedStatement, StatementFormat, StatementItem } from '../utils/statement';
 import { addCategory } from './expenses';
 import { expensesCol, fixedEntriesCol, isMonthOpen } from './months';
+import { MONTH_WEEKS } from '../types';
 import type {
   Category,
   EntryStatus,
@@ -398,6 +406,34 @@ export interface CommitResult {
   newCategories: number;
 }
 
+/** Dia útil do mês do app a partir do qual se contam as semanas da importação. */
+export const WEEK_ANCHOR_BUSINESS_DAY = 5;
+
+/**
+ * Semana (1 a 4) de cada compra que entra como lançamento variável, pela
+ * data: a semana 1 começa no 5º dia útil do mês do app ou no gasto mais
+ * antigo, o que vier primeiro, e cada semana tem 7 dias corridos. O gasto
+ * mais antigo considera os lançamentos que o mês já tem, para que duas
+ * importações do mesmo mês contem as semanas do mesmo ponto. O que passa da
+ * 4ª semana fica nela.
+ */
+export function importWeeks(
+  rows: DraftRow[],
+  ym: string,
+  monthExpenses: Pick<VariableExpense, 'createdAt'>[],
+): Map<number, number> {
+  const entering = rows.filter((r) => r.include && r.kind === 'expense');
+  let anchor = nthBusinessDay(ym, WEEK_ANCHOR_BUSINESS_DAY);
+  const dates = [...entering.map((r) => r.item.date), ...monthExpenses.map((e) => dayKey(new Date(e.createdAt)))];
+  for (const date of dates) if (date < anchor) anchor = date;
+  const weeks = new Map<number, number>();
+  for (const row of entering) {
+    const week = Math.floor(daysBetween(anchor, row.item.date) / 7) + 1;
+    weeks.set(row.id, Math.min(MONTH_WEEKS, Math.max(1, week)));
+  }
+  return weeks;
+}
+
 // Folga abaixo do limite de 500 operações por lote do Firestore.
 const BATCH_LIMIT = 400;
 
@@ -405,7 +441,8 @@ type Op = (batch: WriteBatch) => void;
 
 /**
  * Grava a revisão confirmada no mês em aberto:
- * - compra à vista marcada vira lançamento variável, na semana corrente;
+ * - compra à vista marcada vira lançamento variável, na semana da data dela
+ *   (`importWeeks`);
  * - compra parcelada marcada (como fixo) vira gasto fixo parcelado, que já
  *   entra no mês e avança sozinho nas próximas viradas;
  * - compra desmarcada só entra no registro, como ignorada.
@@ -422,7 +459,8 @@ export async function commitImport(
     origin: { id: string; name: string } | null;
     /** Cadastro de origens, para a origem própria de cada linha (`DraftRow.originId`). */
     origins: { id: string; name: string }[];
-    week: number;
+    /** Semana de cada linha que vira lançamento variável (`importWeeks`). */
+    weeks: ReadonlyMap<number, number>;
     categories: Category[];
     format: StatementFormat;
   },
@@ -525,9 +563,12 @@ export async function commitImport(
     const cat = categoryOf(row);
     if (!cat) return;
     const expenseRef = doc(expensesCol(compartmentId, currentMonth));
-    // A hora vem do relógio, com um milissegundo por linha: os lançamentos do
-    // mesmo dia mantêm a ordem da fatura no histórico.
-    const createdAt = dateFromDayKey(item.date, new Date(now + i)).getTime();
+    // Ordem de cadastro decrescente na ordem da revisão: o histórico mostra o
+    // cadastro mais recente no alto do dia, e assim as compras do mesmo dia
+    // aparecem lá na mesma ordem em que estavam na revisão. A hora do
+    // `createdAt` segue a mesma conta.
+    const addedAt = now + (input.rows.length - i);
+    const createdAt = dateFromDayKey(item.date, new Date(addedAt)).getTime();
     groups.push([
       (b) =>
         b.set(expenseRef, {
@@ -536,7 +577,8 @@ export async function commitImport(
           amount: item.amount,
           description,
           createdAt,
-          week: input.week,
+          addedAt,
+          week: input.weeks.get(row.id) ?? 1,
           originId,
           originName,
           importKey: row.key,

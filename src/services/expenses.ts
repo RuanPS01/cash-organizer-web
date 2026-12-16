@@ -48,11 +48,15 @@ export async function addVariableExpense(
   },
 ): Promise<void> {
   const { date, description, originId, originName, ...rest } = input;
-  const when = date ?? new Date();
+  const now = Date.now();
   await addDoc(expensesCol(compartmentId, ym), {
     ...rest,
     description: description.trim(),
-    createdAt: when.getTime(),
+    createdAt: (date ?? new Date(now)).getTime(),
+    // Ordem de cadastro, para o histórico: o `createdAt` de um gasto com data
+    // escolhida leva a hora do relógio daquele cadastro e não diz qual entrou
+    // antes de outro do mesmo dia lançado em outro momento.
+    addedAt: now,
     // Sempre gravados (null/vazio quando não há origem): undefined faz o SDK
     // recusar o documento inteiro.
     originId: originId ?? null,

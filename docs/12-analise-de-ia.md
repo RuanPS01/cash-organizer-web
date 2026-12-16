@@ -45,11 +45,12 @@ flowchart TD
 
 | Camada | Arquivo | Responsabilidade |
 |---|---|---|
-| Serviço (conta pura) | [`services/insights.ts`](../src/services/insights.ts) | `computeInsights`, `dataSignature`, `budgetSplit`, `SMALL_EXPENSE_MAX` |
+| Serviço (conta pura) | [`services/insights.ts`](../src/services/insights.ts) | `computeInsights`, `dataSignature`, `budgetSplit`, `isInvestment`, `SMALL_EXPENSE_MAX` |
 | Serviço | [`services/aiAnalysis.ts`](../src/services/aiAnalysis.ts) | Catálogo de gráficos, prompt, `runAiAnalysis`, `readAnalysis`, `cleanText`, `saveAiAnalysis`, `readStoredAnalysis`, `loadAnalysisContext`, `availableCharts` |
 | Hook | [`hooks/useMonthData.ts`](../src/hooks/useMonthData.ts) | `useAiAnalysis` (assina a análise gravada) e `useAnalysisContext` (lê o histórico uma vez) |
 | Tela | [`components/AiAnalysisView.tsx`](../src/components/AiAnalysisView.tsx) | Subaba: cabeçalho, indicadores, corpo da análise |
-| Tela | [`components/AnalysisChart.tsx`](../src/components/AnalysisChart.tsx) | Card de gráfico, os cinco desenhos e a tabela equivalente |
+| Tela | [`components/AnalysisChart.tsx`](../src/components/AnalysisChart.tsx) | Card de gráfico, os seis desenhos e a tabela equivalente |
+| Tela | [`components/AnalysisChartGrid.tsx`](../src/components/AnalysisChartGrid.tsx) | Os cards de gráfico: um embaixo do outro no celular, duas colunas independentes no desktop |
 | Componente (conta pura) | [`components/analysisSpecs.ts`](../src/components/analysisSpecs.ts) | `buildSpec`: do retrato do mês para a forma, as séries e a tabela de cada gráfico |
 | Utilitário | [`utils/chart.ts`](../src/utils/chart.ts) | Escala do eixo (`niceStep`, `axisTicks`) e `coord`, divididos com o `PlanChart` |
 | Tela | [`components/MonthScreen.tsx`](../src/components/MonthScreen.tsx) | As subabas (`StatsTab`) e a troca entre `StatsView` e `AiAnalysisView` |
@@ -64,7 +65,7 @@ prompt, e o prompt pede para a recomendação citar a que a sustenta.
 | Referência | O que diz | Onde entra |
 |---|---|---|
 | Regra 50/30/20 (Elizabeth Warren e Amelia Warren Tyagi, "All Your Worth") | Cerca de 50% da renda para necessidades, 30% para desejos e 20% para poupança e quitação de dívidas | A IA classifica categorias e fixos; o app soma (`budgetSplit`) e o gráfico `regra_50_30_20` compara com 50, 30 e 20 |
-| Pague-se primeiro (George S. Clason, "O Homem Mais Rico da Babilônia") | Guardar ao menos 10% da renda assim que ela entra | Taxa de poupança nos indicadores; o fixo de planejamento conta como poupança |
+| Pague-se primeiro (George S. Clason, "O Homem Mais Rico da Babilônia") | Guardar ao menos 10% da renda assim que ela entra | Taxa de poupança nos indicadores; o fixo de planejamento e o de investimento contam como poupança |
 | Taxa de poupança e inflação do estilo de vida (Morgan Housel, "A Psicologia Financeira") | A taxa de poupança pesa mais que a renda, e o gasto tende a subir junto com ela | Indicador "Taxa de poupança" (referência de 20%) e o gráfico `historico` (gasto e renda nos meses) |
 | Reserva de emergência | De 3 a 6 meses do custo de vida com renda estável, até 12 com renda variável | Regra do prompt para recomendações sobre o que sobra |
 | Comprometimento da renda com dívidas (Banco Central do Brasil) | A média das famílias fica perto de 30% da renda; acima de 50% é sinal de superendividamento | Parcelas do mês e a fatia delas na renda (`installments.share`). O 30% é a média observada, não um limite oficial |
@@ -72,7 +73,7 @@ prompt, e o prompt pede para a recomendação citar a que a sustenta.
 | Gastos formiga e fator latte (David Bach; pesquisas de educação financeira no Brasil) | Compras pequenas e frequentes somam muito no mês | O mesmo corte de R$ 50 (`SMALL_EXPENSE_MAX`) e os estabelecimentos mais frequentes |
 | Dor de pagar (Drazen Prelec e Duncan Simester; Prelec e George Loewenstein) | No cartão a dor do pagamento é menor e o gasto tende a ser maior | O gráfico `origens` (gasto por forma de pagamento) |
 | Viés do presente (David Laibson; estudos sobre quitação de cartão) | O gasto se concentra logo depois que o dinheiro entra, e o plano de pagar a dívida escorrega | Os gráficos `semanas` e `projecao` (ritmo do mês) |
-| Orçamento base zero e envelopes (Peter Pyhrr; Dave Ramsey) | Cada real recebe um destino antes de o mês começar | O ideal por categoria do app é o envelope; `categorias` compara gasto e ideal |
+| Orçamento base zero e envelopes (Peter Pyhrr; Dave Ramsey) | Cada real recebe um destino antes de o mês começar | O ideal por categoria do app é o envelope; as Estatísticas básicas e a tabela de `categorias` comparam gasto e ideal |
 | Auditoria de assinaturas | Cobranças recorrentes esquecidas somam todo mês | `recurring`: o mesmo estabelecimento com valor parecido (até 10%) no mês anterior |
 
 Fontes consultadas:
@@ -103,12 +104,13 @@ Conta pura, sem banco e sem IA, em centavos e frações de 0 a 1. O resultado
 | Métrica | Como é calculada |
 |---|---|
 | `spent`, `fixed`, `variable` | Os totais do mês (`computeTotals`, ou os gravados no fechamento) |
-| `saved` | Soma dos fixos de planejamento não ignorados (o que foi guardado) |
-| `elapsed` | Quanto do mês passou: a semana corrente mais a parte dela desde a última virada (ou desde o fechamento do mês anterior, na primeira semana). O mês do app é contado pelas semanas que o usuário vira, não pelo calendário. Mês fechado vale 1 |
+| `income` e `extraIncome` | A renda do mês (`monthIncome`: a líquida mais a extra) e a parte dela que é renda extra, só deste mês |
+| `saved` | Soma dos fixos não ignorados que são dinheiro guardado: os de planejamento e os de investimento (`isInvestment`, abaixo) |
+| `elapsed` | Quanto do mês passou: a semana corrente mais a parte dela desde a última virada (ou desde o fechamento do mês anterior, na primeira semana). O mês do app é contado pelas semanas que o usuário vira, não pelo calendário. Quando há lançamento (importado) numa semana à frente da corrente, vale pelo menos até o meio dessa semana. Mês fechado vale 1 |
 | `projected.variable` | No mês aberto, o ritmo dos variáveis (`variable / elapsed`) estendido até o fim. Até a metade do mês o ritmo se mistura com uma referência (a média dos meses anteriores ou, sem histórico, o ideal), para uma compra grande no começo não virar um mês inteiro de compras grandes |
 | `projected.spent` e `projected.balance` | Fixos mais a projeção dos variáveis; renda menos esse gasto |
 | `savingsRate` | (guardado mais a sobra projetada positiva) dividido pela renda; `null` sem renda |
-| `installments` | Fixos parcelados (fora os de planejamento): quantos, total no mês, quantos terminam neste mês e a fatia na renda |
+| `installments` | Fixos parcelados (fora os de planejamento e os de investimento): quantos, total no mês, quantos terminam neste mês e a fatia na renda |
 | `categories` | Gasto, ideal, fatia dos variáveis e média nos meses fechados em que a categoria existia (pelo id ou pelo nome) |
 | `weeks` | Variáveis por semana do mês, as do mês anterior e o ideal semanal (ideal dos variáveis dividido por 4) |
 | `weekdays` | Gasto e número de lançamentos por dia da semana |
@@ -122,15 +124,32 @@ Conta pura, sem banco e sem IA, em centavos e frações de 0 a 1. O resultado
 Lançamento de origem ignorada no mês fica fora das métricas, como fica fora
 do gasto do mês.
 
+**Gasto fixo de investimento.** `isInvestment(fixo, origensDeInvestimento)`
+reconhece o fixo que é aporte e não conta: pago por uma origem com o ícone de
+investimento (`AnalysisSource.investmentOrigins`, que a tela tira do cadastro
+de origens) ou com nome ou descrição de investimento, sem acento e sem caixa,
+em palavra inteira: invest..., aplicação, aporte, poupança, reserva,
+previdência privada, PGBL, VGBL, tesouro, CDB, LCI, LCA, ações, FII, renda
+fixa, caixinha, cofrinho, cripto... e bitcoin. Ele soma em `saved` (e daí na
+taxa de poupança e na parte "Guardado" da composição), fica fora das parcelas,
+entra em poupança na regra 50/30/20 e vai para a IA marcado como
+"investimento (dinheiro guardado)". O fixo de planejamento já contava por si.
+
+**Semana à frente da corrente.** O lançamento importado cai na semana da data
+dele (ver [11-importacao-e-ia.md](11-importacao-e-ia.md)), que pode estar à
+frente da semana que o usuário virou no app. Sem o piso do `elapsed`, um mês
+quase inteiro de compras importado na semana 1 seria esticado como se fosse o
+começo do mês, e a projeção dobraria.
+
 `budgetSplit(insights, classificação)` monta a regra 50/30/20: os fixos de
-planejamento são poupança por definição; os demais fixos e as categorias vão
+planejamento e os de investimento são poupança por definição; os demais fixos e as categorias vão
 para necessidades, desejos ou poupança pelo nome que a IA classificou (o que
 ela não classificou fica em `unclassified`); os variáveis entram esticados pela
 projeção, para o mês aberto não parecer folgado só por estar no começo; e,
 com renda, a sobra projetada soma em poupança. Sem renda, a base é o gasto do
 mês e a divisão mostra só a proporção.
 
-`dataSignature` junta renda, status do mês e as linhas de fixos, categorias,
+`dataSignature` junta renda, renda extra, status do mês e as linhas de fixos, categorias,
 origens e lançamentos (id, valor, status, categoria, origem), sem nada que
 mude com o relógio. O SHA-256 dela é o `dataHash`.
 
@@ -189,7 +208,7 @@ série (ver [03-identidade-visual.md](03-identidade-visual.md), seção
 | Id | Mostra | Forma | Aparece quando |
 |---|---|---|---|
 | `composicao` | A renda dividida entre fixos, variáveis (projeção), guardado e sobra | Barra segmentada alta | Há renda ou gasto |
-| `categorias` | Gasto de cada categoria contra o ideal | Barras com a marca do ideal; terracota acima dele | Alguma categoria com gasto ou ideal |
+| `categorias` | A fatia de cada categoria nos variáveis do mês: as quatro maiores com fatia própria e as demais juntas em "Outras" (com cinco categorias, a quinta aparece pelo nome); a nota diz quem está em "Outras", e a tabela traz todas com gasto, fatia e ideal | Rosca, com o total no miolo e realce por toque. É rosca, e não barras, porque as Estatísticas básicas já comparam as categorias em barras | Alguma categoria com gasto |
 | `categorias_vs_media` | Diferença de cada categoria para a média dos meses anteriores | Barras divergentes | Alguma categoria com média |
 | `regra_50_30_20` | Necessidades, desejos e poupança contra 50%, 30% e 20% da base | Barras com a marca da meta | Há gasto e classificação |
 | `projecao` | Variáveis acumulados por semana, a projeção até o fim e o ritmo ideal | Linhas (a projeção tracejada) | Há lançamento |
@@ -213,6 +232,12 @@ Regras comuns a todos:
   setas do teclado percorre os pontos; no mês aberto as colunas já começam
   mostrando a semana atual.
 - **Uma escala só** por gráfico: medidas de escala diferente não dividem eixo.
+
+No desktop (960px ou mais) os cards ficam em duas colunas independentes
+(`AnalysisChartGrid`): cada um vai para o pé da coluna mais curta, na ordem da
+IA, pela altura medida. A grade de linhas que havia antes deixava um vão
+embaixo do card mais curto de cada par. A distribuição não é refeita quando um
+card abre a tabela, para ele não pular de coluna no meio da leitura.
 
 ## 12.7 Gravação e leitura
 
@@ -253,9 +278,9 @@ mistura o resultado, e o erro fica preso ao mês em que aconteceu.
    título padrão em `defaultTitle`.
 3. O `case` em `buildSpec`
    ([`components/analysisSpecs.ts`](../src/components/analysisSpecs.ts)),
-   escolhendo uma das cinco formas e montando a tabela equivalente. Forma
-   nova é exceção: antes, veja se barras, divergente, segmentos, colunas ou
-   linhas não respondem a pergunta.
+   escolhendo uma das seis formas e montando a tabela equivalente. Forma
+   nova é exceção: antes, veja se barras, rosca, divergente, segmentos,
+   colunas ou linhas não respondem a pergunta.
 4. Se a métrica não existe, ela entra antes em `computeInsights` (receita
    abaixo).
 5. Conferir em 360px e no desktop, com "Ver tabela", e atualizar a seção 12.6.
