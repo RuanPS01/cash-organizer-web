@@ -2,32 +2,33 @@
 
 ## 10.1 Tamanho atual dos arquivos
 
-Referência de dezembro de 2026, depois da importação por imagens e da Análise
-de IA (linhas):
+Referência de dezembro de 2026, depois da semana por data na importação, da
+ordem de cadastro no histórico, da renda extra e da rosca e das colunas da
+Análise de IA (linhas):
 
 | Arquivo | Linhas |
 |---|---|
-| `styles.css` | 4045 |
-| `components/MonthScreen.tsx` | 734 |
-| `services/months.ts` | 696 |
-| `components/ExpenseHistory.tsx` | 682 |
-| `components/StatementImport.tsx` | 662 |
+| `styles.css` | 4161 |
+| `components/MonthScreen.tsx` | 735 |
+| `services/months.ts` | 717 |
+| `components/ExpenseHistory.tsx` | 703 |
+| `components/StatementImport.tsx` | 668 |
 | `services/aiAnalysis.ts` | 632 |
 | `services/aiProviders.ts` | 619 |
+| `services/imports.ts` | 604 |
+| `components/ManageScreen.tsx` | 583 |
 | `components/PlanView.tsx` | 568 |
-| `services/imports.ts` | 562 |
-| `components/ManageScreen.tsx` | 555 |
-| `components/ImportReview.tsx` | 534 |
-| `types.ts` | 508 |
-| `services/expenses.ts` | 473 |
-| `services/insights.ts` | 437 |
+| `components/ImportReview.tsx` | 537 |
+| `types.ts` | 526 |
+| `components/AnalysisChart.tsx` | 511 |
+| `services/insights.ts` | 486 |
+| `services/expenses.ts` | 477 |
+| `components/analysisSpecs.ts` | 456 |
 | `components/PlanForm.tsx` | 427 |
-| `components/analysisSpecs.ts` | 423 |
-| `components/AnalysisChart.tsx` | 416 |
 | `utils/projection.ts` | 398 |
-| `services/aiImages.ts` | 397 |
+| `services/aiImages.ts` | 393 |
+| `components/AiAnalysisView.tsx` | 376 |
 | `utils/statement.ts` | 363 |
-| `components/AiAnalysisView.tsx` | 360 |
 | `services/ai.ts` | 324 |
 | `components/ManageOrigins.tsx` | 320 |
 | `components/AddStatsCard.tsx` | 315 |
@@ -43,7 +44,7 @@ de IA (linhas):
 | `utils/csv.ts` | 194 |
 | `components/PlanChart.tsx` | 194 |
 | `services/origins.ts` | 183 |
-| demais | menos de 165 cada |
+| `components/AnalysisChartGrid.tsx` | 122 |
 
 O projeto inteiro tem cerca de 20 mil linhas, das quais perto de 3,9 mil
 vieram com a importação de fatura e a IA, e perto de 4,6 mil com a importação
@@ -73,8 +74,11 @@ primeiro candidato a sair é o fluxo das imagens (a bandeja com `addImages`,
 A Análise de IA foi dividida por camada: a conta (`services/insights.ts`, pura
 e sem banco), a IA e a gravação (`services/aiAnalysis.ts`), os dados de cada
 gráfico (`components/analysisSpecs.ts`, pura e sem JSX), o desenho dos
-gráficos (`components/AnalysisChart.tsx`) e a subaba
-(`components/AiAnalysisView.tsx`). `aiAnalysis.ts` passou de 600 linhas, mas a
+gráficos (`components/AnalysisChart.tsx`), a distribuição dos cards em colunas
+(`components/AnalysisChartGrid.tsx`) e a subaba
+(`components/AiAnalysisView.tsx`). Com a rosca, `AnalysisChart.tsx` passou de
+500 linhas; se ganhar outra forma, cada desenho vai para arquivo próprio
+(`charts/BarsChart.tsx` e semelhantes), com o card e a tabela ficando nele. `aiAnalysis.ts` passou de 600 linhas, mas a
 maior parte é o prompt e a validação da resposta; se crescer, o prompt e o
 `buildMessage` são os primeiros a sair.
 

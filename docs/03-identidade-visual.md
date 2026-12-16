@@ -104,14 +104,20 @@ pela função da série e nunca pela posição:
   contexto: mês anterior, renda, ideal, média;
 - **terracota** (`--danger`) é o excesso (categoria acima do ideal ou da
   média, sobra negativa);
-- as três **cores categóricas** só aparecem na barra segmentada da renda
-  (necessidades, desejos e poupança; fixos, variáveis e guardado), em ordem
-  fixa.
+- as **cores categóricas** só aparecem quando um todo é dividido, sempre em
+  ordem fixa: as três primeiras na barra segmentada da renda (necessidades,
+  desejos e poupança; fixos, variáveis e guardado) e as quatro na rosca das
+  categorias, com "Outras" no cinza `--chart-other`. No anel o ouro e o cobre
+  nunca se encostam (a violeta fica entre eles), porque lado a lado eles quase
+  não se distinguem; o cinza de "Outras" é mais escuro que o grafite para se
+  separar do azul e do ouro, que encostam nele.
 
 As categóricas foram validadas com o validador de paleta da skill de
 visualização de dados contra o `--surface` (`#060606`): faixa de
 luminosidade, croma mínimo, separação para os três tipos de daltonismo,
-separação para visão normal e contraste, todos aprovados. O ouro contra o
+separação para visão normal e contraste, todos aprovados entre vizinhas,
+inclusive o fechamento do anel (azul com ouro) e o cinza de "Outras" com as
+duas cores ao lado dele. O ouro contra o
 grafite passou na separação para daltonismo e para visão normal. Trocar
 qualquer um desses valores pede rodar o validador de novo.
 
@@ -121,10 +127,12 @@ qualquer um desses valores pede rodar o validador de novo.
 | `--chart-cat-1` | `#b8952b` | primeira parte da barra segmentada (ouro escurecido) |
 | `--chart-cat-2` | `#9a7fd6` | segunda parte (violeta) |
 | `--chart-cat-3` | `#c4834a` | terceira parte (cobre) |
+| `--chart-cat-4` | `#5b8ec9` | quarta fatia da rosca (azul aço) |
+| `--chart-other` | `#5f646d` | fatia "Outras" da rosca (cinza) |
 
 Cada forma recebe a cor por uma classe de tom, que só define a variável
 `--series` (`.t-base`, `.t-context`, `.t-over`, `.t-cat1`, `.t-cat2`,
-`.t-cat3`); a barra, a linha, o marcador e a amostra da legenda leem
+`.t-cat3`, `.t-cat4`, `.t-other`); a barra, a linha, o marcador e a amostra da legenda leem
 `var(--series)`. O texto (valores, rótulos, legenda) fica sempre nas cores de
 texto, e a cor da série vai só na marca ao lado dele.
 

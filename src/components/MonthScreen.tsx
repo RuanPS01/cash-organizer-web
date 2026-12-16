@@ -394,6 +394,7 @@ export function MonthScreen(props: {
           compartmentId={compartmentId}
           viewMonth={viewMonth}
           data={data}
+          origins={origins}
           onOpenAiSettings={() => props.onOpenAiSettings?.()}
         />
       ) : mode === 'stats' ? (

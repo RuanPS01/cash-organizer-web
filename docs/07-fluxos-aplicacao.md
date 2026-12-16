@@ -47,9 +47,9 @@ fica guardada no compartimento.
 5. Origem: os chips de origem ficam logo acima do botão de adicionar, com a
    origem padrão pré-selecionada. Sem origem cadastrada, a linha não aparece e o
    lançamento é gravado com `originId: null`.
-6. "Adicionar em ..." grava o lançamento com `createdAt` vindo da data escolhida
-   e `week` vindo da semana corrente do mês, e mostra o flash de confirmação por
-   2,5 segundos.
+6. "Adicionar em ..." grava o lançamento com `createdAt` vindo da data escolhida,
+   `addedAt` com o momento do cadastro (a ordem no histórico) e `week` vindo da
+   semana corrente do mês, e mostra o flash de confirmação por 2,5 segundos.
 
 ### Card de estatísticas
 
@@ -130,7 +130,12 @@ flowchart TD
    parcelado** na origem da fatura: as próximas parcelas já ficam nos meses
    seguintes e ela sai depois da última. "Só esta parcela" a importa como
    lançamento variável.
-6. **Importar.** Grava no mês em aberto, na semana corrente. Compra
+6. **Importar.** Grava no mês em aberto. Cada compra à vista cai na semana da
+   data dela, que a revisão mostra como "sem N": a semana 1 começa no 5º dia
+   útil do mês do app (segunda a sexta, sem os feriados nacionais) ou no gasto
+   mais antigo, da importação ou já lançado no mês, o que vier primeiro, e
+   cada semana tem 7 dias corridos (o que passa da 4ª fica nela). No histórico,
+   as compras do mesmo dia ficam na ordem da revisão. Compra
    desmarcada não entra e não volta nas próximas importações. Reimportar a
    mesma fatura (ou a seguinte, que repete parcelas) não cria nada repetido:
    a próxima parcela de uma compra que já virou gasto fixo nem aparece.
@@ -191,8 +196,10 @@ flowchart TD
 No rodapé da aba Adicionar, abaixo do card de estatísticas, fica o
 histórico do mês em duas subabas:
 
-- **Variáveis** (padrão): todos os lançamentos do mês, do mais recente para o
-  mais antigo, com data, semana, categoria e o selo da origem (glifo colorido
+- **Variáveis** (padrão): todos os lançamentos do mês, do dia mais recente para
+  o mais antigo e, dentro do mesmo dia, na ordem de cadastro, do último lançado
+  para o primeiro (a importação entra como um cadastro só, na ordem da
+  revisão), com data, semana, categoria e o selo da origem (glifo colorido
   mais nome). Busca por texto (sem acento e sem caixa, cobrindo descrição,
   categoria e origem) e filtros de categoria, origem ("Sem origem" inclusive) e
   faixa de data.
@@ -209,8 +216,8 @@ Na subaba de variáveis, o lápis da linha abre o modal de edição do lançamen
 com descrição, valor, data do gasto, semana, categoria e origem em um formulário
 só. É o único caminho de edição de um lançamento: os selos de categoria e de
 origem são apenas leitura. A data pode ser de outro mês; o lançamento continua no
-mês em que foi feito, e a hora original é preservada para os lançamentos do mesmo
-dia manterem a ordem de inclusão. A semana tem campo próprio, com a corrente
+mês em que foi feito, e a edição não muda a posição do lançamento dentro do dia,
+que segue a ordem de cadastro. A semana tem campo próprio, com a corrente
 marcada como "(atual)": quem lançou um gasto antes de virar a semana conserta
 por ali, sem mexer na data.
 
@@ -233,8 +240,14 @@ são alterados, e a edição só é liberada com o mês em aberto.
 Renda mensal líquida: primeira seção da tela, editável no lugar. Salvar grava no
 compartimento e reflete no mês corrente em aberto (`setMonthlyIncome`); meses já
 fechados ficam com a renda que tinham, e os próximos nascem com a nova. Ao lado
-da renda a seção mostra o previsto de gastos (valor dos fixos mais o ideal das
-categorias) e a sobra prevista, em vermelho quando o previsto passa da renda.
+da renda fica a **renda extra do mês** (bico, bônus, venda), que vem em zero,
+vale só para o mês corrente em aberto (`setExtraIncome`, gravada em
+`month.extraIncome`) e volta a zero quando o mês vira, porque o mês novo nasce
+sem ela. A renda extra soma com a renda em tudo que usa a renda do mês: o
+resumo do mês, a sobra prevista desta seção e a Análise de IA. A seção mostra
+ainda o previsto de gastos (valor dos fixos mais o ideal das categorias) e a
+sobra prevista (renda mais renda extra, menos o previsto), em vermelho quando o
+previsto passa da renda.
 
 Gasto fixo: modal com nome, descrição, valor, origem e parcela ("2 de 4").
 A origem usa a mesma fileira de chips do novo gasto, com a origem padrão já
@@ -354,8 +367,9 @@ virada.
 `advanceInstallments` incrementa a parcela atual dos gastos parcelados; quem
 estava na última parcela é desativado e não aparece no mês seguinte. O mês novo
 nasce na semana 1, qualquer que seja o dia do calendário em que a virada
-aconteceu, e com a renda líquida copiada do cadastro do compartimento: o mês que
-acabou de fechar fica com a renda que tinha.
+aconteceu, com a renda líquida copiada do cadastro do compartimento e sem renda
+extra (que volta a zero): o mês que acabou de fechar fica com a renda e a renda
+extra que tinha.
 
 ## 7.7 Mover o mês de referência
 
@@ -388,8 +402,8 @@ A aba tem duas subabas no topo, logo abaixo do cabeçalho do mês:
 
 - **Resumo do mês**: o mês visualizado com gasto, referência, percentual, barra
   e a linha de detalhe com fixos, variáveis e o restante (ou o quanto passou, em
-  vermelho). A referência é a renda líquida do mês quando ela está informada, e
-  o ideal planejado quando não está. A barra sai em duas faixas, ouro para os
+  vermelho). A referência é a renda do mês (a líquida mais a extra) quando ela
+  está informada, e o ideal planejado quando não está. A barra sai em duas faixas, ouro para os
   fixos e prata para os variáveis, e a linha de detalhe é a legenda das duas
   cores. Mês fechado usa os totais e a renda gravados no mês. O mesmo card
   aparece na aba Adicionar, com o mês em aberto.
@@ -414,12 +428,15 @@ A aba tem duas subabas no topo, logo abaixo do cabeçalho do mês:
 2. **Ler.** A análise mostra os quatro indicadores (gasto projetado, taxa de
    poupança, sobra projetada, parcelas no mês), o resumo com o tom do mês
    (positivo, neutro, atenção ou alerta), os destaques, de 4 a 7 gráficos
-   escolhidos pela IA (cada um com "Ver tabela"), as recomendações em ordem
+   escolhidos pela IA (cada um com "Ver tabela"; no desktop, em duas colunas
+   que se completam pela altura, sem vão entre os cards; a divisão dos
+   variáveis por categoria é uma rosca, porque as Estatísticas básicas já
+   comparam as categorias em barras), as recomendações em ordem
    de importância com a economia mensal estimada e a referência que as
    sustenta, as previsões, as comparações e as referências usadas.
 3. **Guardar.** A análise fica gravada por mês e abre em qualquer aparelho
-   sem chamar a IA de novo. Quando um lançamento, um fixo, um ideal ou a renda
-   mudam, a tela avisa que os lançamentos mudaram e o botão vira "Atualizar
+   sem chamar a IA de novo. Quando um lançamento, um fixo, um ideal, a renda
+   ou a renda extra mudam, a tela avisa que os lançamentos mudaram e o botão vira "Atualizar
    análise"; sem mudança, "Refazer análise" gera outra.
 4. **Sem IA.** A subaba explica o que a análise faz e mostra o atalho
    "configurar IA". As Estatísticas básicas não dependem da IA.

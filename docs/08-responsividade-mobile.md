@@ -197,10 +197,17 @@ grade de ícones, é mais alto que a tela de um celular.
   duas `.subtab`, como as do card de estatísticas da aba Adicionar.
 - **Indicadores.** Os quatro ficam na `.totals-grid` de sempre: dois por linha
   no celular e quatro lado a lado no desktop.
-- **Gráficos.** Uma coluna no celular. A partir de 960px a subaba vira uma
-  grade de duas colunas em que só os cards de gráfico ficam lado a lado
-  (`grid-column: auto`) e o resto ocupa a largura toda; `align-self: start`
-  deixa cada card com a própria altura, sem esticar o vizinho.
+- **Gráficos.** Uma coluna no celular. A partir de 960px os cards de gráfico
+  ficam em duas colunas independentes (`.analysis-charts.two`, com duas
+  `.analysis-col`), montadas pelo `AnalysisChartGrid`: cada card vai para o pé
+  da coluna mais curta, então nenhum deixa vão embaixo de si. O resto da
+  subaba (resumo, destaques, recomendações) ocupa a largura toda. O corte de
+  960px está no CSS e no componente (`WIDE_QUERY`); mudar um pede mudar o
+  outro.
+- **Rosca.** O anel (9,5rem) e a legenda ficam lado a lado quando cabem e a
+  legenda desce para baixo do anel quando não cabem (`flex-wrap`), como no
+  celular e nos cards estreitos do desktop. Cada item da legenda é um botão de
+  pelo menos 2,25rem de altura, com nome, valor e fatia.
 - **Barras e segmentos.** São HTML: o rótulo e o valor ficam acima da barra, e
   o percentual dentro do segmento só aparece quando a parte tem 13% ou mais,
   para não cortar o número em 360px.

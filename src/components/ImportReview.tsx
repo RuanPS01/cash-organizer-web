@@ -64,6 +64,8 @@ export function ImportReview(props: {
   origins: Origin[];
   /** Origem escolhida no card: a de todas as linhas sem origem própria. */
   origin: Origin | null;
+  /** Semana de cada linha que vira lançamento variável (`importWeeks`). */
+  weeks: ReadonlyMap<number, number>;
   ai: AiRunState;
   /** Avisos da leitura por imagem (modelo, repetidas, imagens sem gasto). */
   notes: string[];
@@ -187,6 +189,7 @@ export function ImportReview(props: {
           ) : (
             <span className="when">{dayKeyLabel(item.date)}</span>
           )}
+          {props.weeks.has(row.id) && <span className="review-week">sem {props.weeks.get(row.id)}</span>}
           {item.image && (
             <span className="review-image" title={item.image.name}>
               imagem {item.image.number}

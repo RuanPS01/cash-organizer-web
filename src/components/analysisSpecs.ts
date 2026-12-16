@@ -4,16 +4,18 @@
  * tirado do retrato do mês calculado pelo app. Conta pura, sem JSX: o desenho
  * fica em `AnalysisChart.tsx`, e um gráfico novo começa aqui.
  *
- * Quatro formas cobrem o catálogo, escolhidas pela tarefa de cada gráfico:
+ * Cinco formas cobrem o catálogo, escolhidas pela tarefa de cada gráfico:
  * - barras horizontais (lista com nome, valor e barra), para comparar
- *   grandezas: categorias, origens, estabelecimentos, faixas e metas;
+ *   grandezas: origens, estabelecimentos, faixas e metas;
+ * - rosca (pizza), para a parte de cada categoria no todo dos variáveis: as
+ *   Estatísticas básicas já comparam as categorias em barras;
  * - barras divergentes, para acima ou abaixo da média;
  * - barra segmentada alta, para uma renda dividida em partes;
  * - colunas agrupadas e linhas, para semanas e meses.
  *
  * Cor pela função (`Tone`): ouro é a série do mês, grafite é o contexto (mês
- * anterior, renda, ideal), terracota é excesso, e só a barra segmentada usa as
- * três cores categóricas (validadas para o fundo escuro). Ver
+ * anterior, renda, ideal), terracota é excesso, e só a barra segmentada e a
+ * rosca usam as cores categóricas (validadas para o fundo escuro). Ver
  * docs/12-analise-de-ia.md.
  */
 import { formatBRL } from '../utils/money';
@@ -22,7 +24,14 @@ import { SMALL_EXPENSE_MAX } from '../services/insights';
 import type { BudgetSplit, MonthInsights } from '../services/insights';
 import type { AiAnalysis, ChartKind } from '../services/aiAnalysis';
 
-export type Tone = 'base' | 'context' | 'over' | 'cat1' | 'cat2' | 'cat3';
+export type Tone = 'base' | 'context' | 'over' | 'cat1' | 'cat2' | 'cat3' | 'cat4' | 'other';
+
+export interface Slice {
+  key: string;
+  label: string;
+  value: number;
+  tone: Tone;
+}
 
 export interface Table {
   head: string[];
@@ -49,6 +58,7 @@ export interface Series {
 
 export type Spec =
   | { form: 'bars'; rows: BarRow[]; refName?: string; note?: string; table: Table }
+  | { form: 'pie'; slices: Slice[]; total: number; centerLabel: string; note?: string; table: Table }
   | { form: 'diverging'; rows: BarRow[]; note?: string; table: Table }
   | {
       form: 'segments';
@@ -81,6 +91,17 @@ export function pct(v: number): string {
 
 function signedBRL(v: number): string {
   return `${v > 0 ? '+' : v < 0 ? '-' : ''}${formatBRL(Math.abs(v))}`;
+}
+
+// Ordem fixa das fatias da rosca. Ouro, violeta e cobre são os mesmos da
+// barra segmentada; o azul aço completa as quatro e "Outras" fica no cinza
+// (`--chart-other`). O cobre e o ouro ficam longe um do outro no anel, porque
+// lado a lado eles quase não se distinguem.
+const PIE_TONES: Tone[] = ['cat1', 'cat2', 'cat3', 'cat4'];
+
+/** "A, B e C". */
+function joinNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
 }
 
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -129,29 +150,41 @@ export function buildSpec(kind: ChartKind, data: ChartData): Spec | null {
     }
 
     case 'categorias': {
-      const rows = m.categories
-        .filter((c) => !c.ignored && (c.actual > 0 || c.ideal > 0))
-        .slice(0, 10)
-        .map((c) => ({
-          key: c.id,
-          label: c.name,
-          value: c.actual,
-          display: formatBRL(c.actual),
-          sub: c.ideal > 0 ? `ideal ${formatBRL(c.ideal)} · ${pct(c.actual / c.ideal)}` : 'sem ideal',
-          ref: c.ideal > 0 ? c.ideal : null,
-          tone: (c.ideal > 0 && c.actual > c.ideal ? 'over' : 'base') as Tone,
-        }));
-      if (rows.length === 0) return null;
+      // As quatro maiores têm fatia própria, nas quatro cores categóricas, e
+      // o resto vira "Outras" em cinza: mais fatias que isso já não se
+      // distinguem pela cor. A tabela traz todas, uma por linha.
+      const list = m.categories.filter((c) => !c.ignored && c.actual > 0);
+      const total = list.reduce((sum, c) => sum + c.actual, 0);
+      if (total <= 0) return null;
+      const keep = list.length <= PIE_TONES.length + 1 ? list.length : PIE_TONES.length;
+      const rest = list.slice(keep);
+      const slices: Slice[] = list.slice(0, keep).map((c, i) => ({
+        key: c.id,
+        label: c.name,
+        value: c.actual,
+        tone: PIE_TONES[i] ?? 'other',
+      }));
+      if (rest.length > 0) {
+        slices.push({ key: 'outras', label: 'Outras', value: rest.reduce((sum, c) => sum + c.actual, 0), tone: 'other' });
+      }
+      const notes = [
+        rest.length > 0 ? `Outras: ${joinNames(rest.map((c) => c.name))}.` : '',
+        m.open ? 'Mês em aberto: a divisão é do que já foi gasto.' : '',
+      ].filter(Boolean);
       return {
-        form: 'bars',
-        rows,
-        refName: 'ideal da categoria',
+        form: 'pie',
+        slices,
+        total,
+        centerLabel: 'variáveis',
+        note: notes.join(' ') || undefined,
         table: {
-          head: ['Categoria', 'Gasto', 'Ideal', '% do ideal'],
-          rows: rows.map((r) => {
-            const c = m.categories.find((x) => x.id === r.key)!;
-            return [c.name, formatBRL(c.actual), c.ideal > 0 ? formatBRL(c.ideal) : 'sem ideal', c.ideal > 0 ? pct(c.actual / c.ideal) : ''];
-          }),
+          head: ['Categoria', 'Gasto', 'Fatia', 'Ideal'],
+          rows: list.map((c) => [
+            c.name,
+            formatBRL(c.actual),
+            pct(c.actual / total),
+            c.ideal > 0 ? formatBRL(c.ideal) : 'sem ideal',
+          ]),
         },
       };
     }
