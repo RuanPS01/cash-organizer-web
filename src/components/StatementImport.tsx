@@ -601,6 +601,7 @@ export function StatementImport(props: {
             progress={progress}
             notice={trayNotice}
             aiReady={aiReady}
+            aiLoading={ai.loading}
             onToggle={toggleImage}
             onRemove={removeImage}
             onClear={clearTray}

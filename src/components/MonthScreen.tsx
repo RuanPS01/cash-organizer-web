@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { closeMonth, computeTotals, fixedEntryAmount, setOpenMonth } from '../services/months';
 import { setOriginIdeal, setOriginStatus, updateFixedEntry } from '../services/expenses';
 import { syncPlanFixedExpenses } from '../services/plans';
@@ -9,6 +9,7 @@ import { writeErrorMessage } from '../utils/errors';
 import { useMonthData } from '../hooks/useMonthData';
 import { ConfirmModal, EditableMoney, MoneyInput } from './shared';
 import { StatsView } from './StatsView';
+import { AiAnalysisView } from './AiAnalysisView';
 import { OriginIcon } from './OriginIcon';
 import { PlanBadge } from './PlanBadge';
 import { ENTRY_STATUSES, IGNORED_STATUS, STATUS_CLASS } from '../types';
@@ -16,6 +17,9 @@ import type { EntryStatus, FixedEntry, Origin, OriginColorKey, OriginIconKey } f
 
 /** Status do gasto fixo de planejamento que pede o valor guardado. */
 const PARTIAL_STATUS: EntryStatus = 'Parcialmente pago';
+
+/** Subabas das Estatísticas: os números do mês e a análise escrita pela IA. */
+export type StatsTab = 'basic' | 'ai';
 
 /**
  * Linha da tabela de origens da aba Pagamento: a origem (do cadastro ou de uma
@@ -114,6 +118,10 @@ export function MonthScreen(props: {
   /** Cadastro de origens: a linha do mês guarda só o id e o nome da origem. */
   origins: Origin[];
   onCurrentMonthChange: (next: string) => void;
+  /** Subaba aberta nas Estatísticas; fica no Shell para sobreviver à troca de aba. */
+  statsTab?: StatsTab;
+  onStatsTabChange?: (tab: StatsTab) => void;
+  onOpenAiSettings?: () => void;
 }) {
   const { compartmentId, currentMonth, mode, origins } = props;
   const [viewMonth, setViewMonth] = useState(currentMonth);
@@ -356,7 +364,39 @@ export function MonthScreen(props: {
         </button>
       )}
 
-      {mode === 'stats' ? (
+      {/* As subabas ficam abaixo do mês porque o mês escolhido vale para as
+          duas: trocar de subaba não troca de mês. */}
+      {mode === 'stats' && (
+        <div className="subtabs stats-tabs" role="tablist" aria-label="Tipo de estatística">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={props.statsTab !== 'ai'}
+            className={`subtab${props.statsTab !== 'ai' ? ' active' : ''}`}
+            onClick={() => props.onStatsTabChange?.('basic')}
+          >
+            <BarChart3 size={14} aria-hidden /> Estatísticas básicas
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={props.statsTab === 'ai'}
+            className={`subtab${props.statsTab === 'ai' ? ' active' : ''}`}
+            onClick={() => props.onStatsTabChange?.('ai')}
+          >
+            <Sparkles size={14} aria-hidden /> Análise de IA
+          </button>
+        </div>
+      )}
+
+      {mode === 'stats' && props.statsTab === 'ai' ? (
+        <AiAnalysisView
+          compartmentId={compartmentId}
+          viewMonth={viewMonth}
+          data={data}
+          onOpenAiSettings={() => props.onOpenAiSettings?.()}
+        />
+      ) : mode === 'stats' ? (
         <StatsView viewMonth={viewMonth} data={data} />
       ) : data.loading ? (
         <p className="muted center">Carregando…</p>

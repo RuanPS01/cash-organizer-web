@@ -30,6 +30,8 @@ export function ImageImportTray(props: {
   /** Recado da última entrada (ZIP com mais imagens que o limite, por exemplo). */
   notice: string | null;
   aiReady: boolean;
+  /** Configuração de IA ainda carregando: nem botão, nem aviso de "sem IA". */
+  aiLoading: boolean;
   onToggle: (id: number) => void;
   onRemove: (id: number) => void;
   onClear: () => void;
@@ -108,7 +110,7 @@ export function ImageImportTray(props: {
         })}
       </ul>
 
-      {props.aiReady ? (
+      {props.aiLoading ? null : props.aiReady ? (
         <div className="image-tray-actions">
           <button
             type="button"

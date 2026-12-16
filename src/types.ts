@@ -486,9 +486,14 @@ export interface AiModelEntry {
   baseUrl: string;
 }
 
-/** Instruções editáveis da IA, por uso. Hoje só a organização da fatura. */
+/**
+ * Instruções editáveis da IA, por uso: a organização dos gastos importados e
+ * a análise do mês. A análise é opcional no documento gravado (veio depois);
+ * a leitura completa com o padrão.
+ */
 export interface AiInstructions {
   categorize: string;
+  analysis: string;
 }
 
 /**
