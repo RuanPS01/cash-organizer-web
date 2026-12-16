@@ -146,6 +146,7 @@
 .plan-kind-option,
 .plan-collapse,
 .file-drop,
+.image-tile,
 .ai-model,
 .ai-inherit,
 .modal {
@@ -183,6 +184,7 @@
 .plan-kind-option::before,
 .plan-collapse::before,
 .file-drop::before,
+.image-tile::before,
 .ai-model::before,
 .ai-inherit::before,
 .modal::before {
@@ -2782,10 +2784,10 @@ td .badge.plan { margin-left: 0.4rem; }
 }
 
 /* --------------------------------------------------------------------------
-   Importação de fatura (aba Adicionar)
+   Importação de gastos (aba Adicionar)
 
-   O card de importação (origem, anexo e IA) e, abaixo dele, o card de
-   revisão com uma linha por compra nova. A linha da revisão segue a mesma
+   O card de importação (origem, anexo, bandeja de imagens e IA) e, abaixo
+   dele, o card de revisão com uma linha por compra nova. A linha da revisão segue a mesma
    ideia do histórico do mês: caixa de marcação à esquerda ocupando a altura
    toda, texto em minmax(0, 1fr) e o valor à direita, que nunca quebra.
    -------------------------------------------------------------------------- */
@@ -2852,6 +2854,166 @@ td .badge.plan { margin-left: 0.4rem; }
 }
 
 .zip-password p { grid-column: 1 / -1; margin: 0; }
+
+/* Bandeja de imagens: as miniaturas do que foi anexado, com a escolha do que
+   vai para a IA. Grade que se ajusta à largura: 3 colunas em 360px, mais
+   no desktop. */
+.image-tray {
+  margin: 0 0 0.95rem;
+  padding: 0.85rem 0 0.2rem;
+  border-top: 1px dashed var(--line);
+}
+
+.image-tray-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  margin-bottom: 0.55rem;
+}
+
+.image-tray-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-strong);
+}
+
+.image-tray-title svg { color: var(--gold-bright); }
+
+.image-tray-count {
+  flex: 1 1 auto;
+  font-size: 0.78rem;
+  color: var(--text-soft);
+}
+
+.image-tray-count strong {
+  font-family: var(--font-num);
+  color: var(--gold-soft);
+}
+
+/* No limite o contador acende: é o aviso que acompanha a grade. */
+.image-tray-count.full strong { color: var(--gold-pale); text-shadow: var(--glow); }
+
+.image-tray-notice {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--gold-soft);
+}
+
+.image-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.6rem;
+}
+
+/* Cada imagem é uma peça com moldura: neutra fora do envio, em ouro quando
+   marcada. O X fica dentro do chanfro, longe da diagonal. */
+.image-tile {
+  --c: 10px;
+  --frame-edge: var(--line-soft);
+  --frame-fill: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 5px 5px 0.4rem;
+}
+
+.image-tile.selected {
+  --frame-edge: var(--gold-edge);
+  --frame-fill: var(--gold-tint);
+}
+
+.image-pick {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.image-pick:disabled { cursor: not-allowed; }
+
+.image-pick img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  /* Print de fatura começa no topo: é a parte que identifica a imagem. */
+  object-position: top;
+  background: var(--surface-3);
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%, 0 6px);
+}
+
+/* Fora do envio a miniatura apaga; no limite, apaga mais. */
+.image-tile:not(.selected) .image-pick img { opacity: 0.5; }
+.image-pick:disabled img { opacity: 0.3; }
+
+.image-pick .check-box {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+}
+
+.image-order {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  min-width: 1.4rem;
+  padding: 0.1rem 0.35rem;
+  font: 700 0.72rem/1.2 var(--font-num);
+  text-align: center;
+  color: var(--gold-ink);
+  background: var(--gold-fill);
+}
+
+.image-remove {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--gold-soft);
+  cursor: pointer;
+}
+
+.image-remove:hover { color: var(--gold-pale); border-color: var(--gold); }
+
+.image-remove:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.image-name {
+  overflow: hidden;
+  font-size: 0.64rem;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.image-tray-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.8rem;
+}
+
+.image-tray-actions .btn { display: inline-flex; align-items: center; gap: 0.45rem; }
+
+.image-tray-notice .mini-btn { margin-left: 0.3rem; }
 
 .import-options {
   display: flex;
@@ -2980,6 +3142,41 @@ td .badge.plan { margin-left: 0.4rem; }
   font-size: 0.7rem;
   color: var(--muted);
 }
+
+.review-image {
+  font-family: var(--font-num);
+  letter-spacing: 0.04em;
+  color: var(--gold-soft);
+  white-space: nowrap;
+}
+
+/* Leitura por imagem: valor e data editáveis, porque a foto pode ter
+   enganado a IA. */
+.review-value-edit {
+  grid-area: value;
+  width: 7.4rem;
+}
+
+
+.review-value-edit .money-input {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.86rem;
+  text-align: right;
+}
+
+.review-value-edit.missing .field { --frame-edge: var(--danger); }
+
+.field.review-date > input {
+  padding: 0.25rem 0.45rem;
+  font: 500 0.72rem/1.2 var(--font-num);
+}
+
+.field.review-origin {
+  flex: 0 1 11rem;
+  min-width: 0;
+}
+
+.field.review-origin > select { padding-top: 0.5rem; padding-bottom: 0.5rem; font-size: 0.84rem; }
 
 .review-meta .when {
   font-family: var(--font-num);

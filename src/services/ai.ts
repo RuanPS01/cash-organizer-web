@@ -124,7 +124,7 @@ export async function removeAiSettings(compartmentId: string): Promise<void> {
  * porque embaixo a fila inteira já foi percorrida, e repetir seria pagar a
  * mesma fila de recusas de novo.
  */
-async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+export async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   let last: unknown = null;
   for (let i = 1; i <= attempts; i++) {
     try {
@@ -139,7 +139,7 @@ async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
 }
 
 /** Garante que a operação termina: depois do prazo, rejeita com a explicação. */
-function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+export function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${label} passou do prazo de ${Math.round(ms / 1000)} segundos.`)), ms);

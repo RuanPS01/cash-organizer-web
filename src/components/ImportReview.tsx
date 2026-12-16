@@ -1,18 +1,30 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Images, Sparkles } from 'lucide-react';
 import { formatBRL } from '../utils/money';
 import { dayKeyLabel } from '../utils/dates';
 import { STATEMENT_FORMAT_LABEL } from '../utils/statement';
 import type { DraftRow, ImportDraft, SuggestionSource } from '../services/imports';
 import { OriginIcon } from './OriginIcon';
+import { MoneyInput } from './shared';
 import type { Category, Origin } from '../types';
 
-/** Como a IA está indo na organização da fatura aberta. */
+/** Como a IA está indo na organização dos gastos abertos. */
 export type AiRunState =
   | { status: 'off' }
   | { status: 'running' }
   | { status: 'done'; model: string }
   | { status: 'failed'; message: string };
+
+/**
+ * Os três grupos da revisão: o que é novo, o que parece cópia de um
+ * lançamento do app e, na leitura por imagem, o que se repete entre imagens.
+ */
+export type ReviewGroup = 'fresh' | 'copies' | 'repeats';
+
+export function rowGroup(row: DraftRow): ReviewGroup {
+  if (!row.copyOf) return 'fresh';
+  return row.copyOf.kind === 'image' ? 'repeats' : 'copies';
+}
 
 const SOURCE_LABEL: Record<SuggestionSource, string> = {
   history: 'histórico',
@@ -30,7 +42,7 @@ function selectValue(row: DraftRow): string {
 }
 
 /**
- * Revisão da fatura importada: uma linha por compra nova, com a descrição
+ * Revisão dos gastos importados: uma linha por compra nova, com a descrição
  * editável, a categoria (sugerida pelo histórico, pela categoria do banco ou
  * pela IA) e a caixa que decide se ela entra. Compra parcelada entra como
  * gasto fixo parcelado, e pode virar lançamento só desta parcela.
@@ -40,25 +52,37 @@ function selectValue(row: DraftRow): string {
  * mesmo valor de um lançamento que já existe) vêm desmarcadas, numa seção
  * recolhida abaixo da lista: o padrão é importar só o que é diferente do que o
  * app já tem, e quem quiser considerar uma delas abre a seção e a marca.
+ *
+ * Na leitura por imagem a linha ganha mais três coisas: o número da imagem de
+ * onde veio, a origem própria (sugerida pela IA) e o valor e a data
+ * editáveis, porque a leitura de uma foto pode errar um dígito. As compras
+ * que aparecem em mais de uma imagem ficam numa seção recolhida própria.
  */
 export function ImportReview(props: {
   draft: ImportDraft;
   categories: Category[];
+  origins: Origin[];
+  /** Origem escolhida no card: a de todas as linhas sem origem própria. */
   origin: Origin | null;
   ai: AiRunState;
+  /** Avisos da leitura por imagem (modelo, repetidas, imagens sem gasto). */
+  notes: string[];
   busy: boolean;
   error: string | null;
   onRowChange: (id: number, patch: Partial<DraftRow>) => void;
-  /** Marca ou desmarca todas as compras novas (`copies` false) ou todas as cópias. */
-  onToggleAll: (include: boolean, copies: boolean) => void;
+  /** Marca ou desmarca todas as compras de um dos grupos da revisão. */
+  onToggleAll: (include: boolean, group: ReviewGroup) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const { draft, categories, origin, ai, busy } = props;
+  const { draft, categories, origins, origin, ai, busy } = props;
   const rows = draft.rows;
-  const fresh = rows.filter((r) => !r.copyOf);
-  const copies = rows.filter((r) => r.copyOf);
+  const fromImages = draft.format === 'images';
+  const fresh = rows.filter((r) => rowGroup(r) === 'fresh');
+  const copies = rows.filter((r) => rowGroup(r) === 'copies');
+  const repeats = rows.filter((r) => rowGroup(r) === 'repeats');
   const [showCopies, setShowCopies] = useState(false);
+  const [showRepeats, setShowRepeats] = useState(false);
 
   // Categorias novas sugeridas em qualquer linha ficam disponíveis em todas:
   // a IA pode ter sugerido "Pet" para uma compra e o usuário querer o mesmo
@@ -96,6 +120,11 @@ export function ImportReview(props: {
   const copiesIncluded = copies.filter((r) => r.include).length;
   const allFresh = fresh.length > 0 && freshIncluded === fresh.length;
   const allCopies = copies.length > 0 && copiesIncluded === copies.length;
+  const repeatsIncluded = repeats.filter((r) => r.include).length;
+  const allRepeats = repeats.length > 0 && repeatsIncluded === repeats.length;
+  // Na leitura por imagem o valor é editável e pode ficar vazio: a linha
+  // marcada sem valor segura a importação até o usuário corrigir.
+  const missingValue = rows.some((r) => r.include && r.item.amount <= 0);
 
   const changeCategory = (row: DraftRow, value: string) => {
     if (value.startsWith('c:')) {
@@ -129,16 +158,51 @@ export function ImportReview(props: {
           />
         </span>
 
-        <strong className="review-value">{formatBRL(item.amount)}</strong>
+        {fromImages ? (
+          <span className={`review-value-edit${row.include && item.amount <= 0 ? ' missing' : ''}`}>
+            <MoneyInput
+              valueCents={item.amount}
+              onChange={(amount) => props.onRowChange(row.id, { item: { ...item, amount } })}
+            />
+          </span>
+        ) : (
+          <strong className="review-value">{formatBRL(item.amount)}</strong>
+        )}
 
         <span className="review-meta">
-          <span className="when">{dayKeyLabel(item.date)}</span>
+          {fromImages ? (
+            <span className="field inline review-date">
+              <input
+                type="date"
+                value={item.date}
+                aria-label="Data da compra"
+                disabled={!row.include}
+                onChange={(e) => {
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
+                    props.onRowChange(row.id, { item: { ...item, date: e.target.value } });
+                  }
+                }}
+              />
+            </span>
+          ) : (
+            <span className="when">{dayKeyLabel(item.date)}</span>
+          )}
+          {item.image && (
+            <span className="review-image" title={item.image.name}>
+              imagem {item.image.number}
+            </span>
+          )}
           {original && <span className="review-original">{original}</span>}
           {item.card && <span className="review-original">{item.card}</span>}
-          {copyOf && (
+          {copyOf && copyOf.kind !== 'image' && (
             <span className="review-copy-of">
               igual a{copyOf.kind === 'fixed' ? 'o gasto fixo' : ''} "{copyOf.description}"
               {copyOf.date ? ` de ${dayKeyLabel(copyOf.date)}` : ''}
+            </span>
+          )}
+          {copyOf && copyOf.kind === 'image' && (
+            <span className="review-copy-of">
+              repete "{copyOf.description}"{copyOf.image ? ` da imagem ${copyOf.image}` : ''}
             </span>
           )}
         </span>
@@ -192,6 +256,23 @@ export function ImportReview(props: {
               )}
             </>
           )}
+          {fromImages && origins.length > 0 && (
+            <span className="field review-origin">
+              <select
+                value={row.originId ?? origin?.id ?? ''}
+                aria-label="Origem"
+                disabled={!row.include}
+                onChange={(e) => props.onRowChange(row.id, { originId: e.target.value || null })}
+              >
+                {!origin && !row.originId && <option value="">Sem origem</option>}
+                {origins.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </span>
+          )}
         </span>
       </li>
     );
@@ -200,16 +281,19 @@ export function ImportReview(props: {
   return (
     <section className="card import-review">
       <div className="import-review-head">
-        <h3>Revisar fatura</h3>
+        <h3>Revisar gastos</h3>
         <span className="muted small">
           {draft.fileName} · {STATEMENT_FORMAT_LABEL[draft.format]}
         </span>
       </div>
 
       <p className="card-hint">
-        Confira a categoria de cada compra e toque em importar. Compra desmarcada não entra e{' '}
-        <strong>não volta</strong> nas próximas importações. Compra parcelada entra como{' '}
-        <strong>gasto fixo parcelado</strong>, e as próximas parcelas já ficam nos meses seguintes.
+        {fromImages
+          ? 'Confira o que a IA leu em cada imagem (valor, data, categoria e origem) e toque em importar. '
+          : 'Confira a categoria de cada compra e toque em importar. '}
+        Compra desmarcada não entra e <strong>não volta</strong> nas próximas importações. Compra
+        parcelada entra como <strong>gasto fixo parcelado</strong>, e as próximas parcelas já ficam
+        nos meses seguintes.
       </p>
 
       <div className="import-summary">
@@ -219,6 +303,12 @@ export function ImportReview(props: {
         {copies.length > 0 && (
           <span>
             <strong>{copies.length}</strong> {copies.length === 1 ? 'parece cópia' : 'parecem cópias'}
+          </span>
+        )}
+        {repeats.length > 0 && (
+          <span>
+            <strong>{repeats.length}</strong>{' '}
+            {repeats.length === 1 ? 'repetida entre imagens' : 'repetidas entre imagens'}
           </span>
         )}
         {draft.alreadyImported > 0 && (
@@ -233,13 +323,20 @@ export function ImportReview(props: {
         )}
         {draft.invalid > 0 && (
           <span className="neg">
-            <strong>{draft.invalid}</strong> {draft.invalid === 1 ? 'linha ilegível' : 'linhas ilegíveis'}
+            <strong>{draft.invalid}</strong>{' '}
+            {fromImages
+              ? draft.invalid === 1
+                ? 'imagem sem gasto legível'
+                : 'imagens sem gasto legível'
+              : draft.invalid === 1
+                ? 'linha ilegível'
+                : 'linhas ilegíveis'}
           </span>
         )}
       </div>
 
       <p className="import-origin">
-        Origem:{' '}
+        {fromImages ? 'Origem padrão:' : 'Origem:'}{' '}
         {origin ? (
           <span className="badge origin">
             <OriginIcon icon={origin.icon} color={origin.color} />
@@ -249,6 +346,13 @@ export function ImportReview(props: {
           <span className="badge origin empty">sem origem</span>
         )}
       </p>
+
+      {props.notes.map((note) => (
+        <p key={note} className="import-ai-status">
+          <Images size={14} aria-hidden />
+          {note}
+        </p>
+      ))}
 
       {ai.status !== 'off' && (
         <p className={`import-ai-status${ai.status === 'failed' ? ' neg' : ''}`}>
@@ -262,14 +366,16 @@ export function ImportReview(props: {
 
       {rows.length === 0 && (
         <p className="muted">
-          Nada novo nesta fatura: todas as compras já estavam no app ou foram ignoradas antes.
+          {fromImages
+            ? 'Nada novo nas imagens: todos os gastos já estavam no app ou foram ignorados antes.'
+            : 'Nada novo nesta fatura: todas as compras já estavam no app ou foram ignoradas antes.'}
         </p>
       )}
 
       {rows.length > 0 && fresh.length === 0 && (
         <p className="muted">
-          Nenhuma compra diferente do que já está no app: as restantes parecem cópias e ficam de
-          fora, a menos que você as marque abaixo.
+          Nenhuma compra diferente do que já está no app: as restantes parecem cópias ou se repetem
+          entre as imagens e ficam de fora, a menos que você as marque abaixo.
         </p>
       )}
 
@@ -280,7 +386,7 @@ export function ImportReview(props: {
               type="button"
               className={`check-box${allFresh ? ' checked' : ''}`}
               aria-label={allFresh ? 'Desmarcar todas as compras novas' : 'Marcar todas as compras novas'}
-              onClick={() => props.onToggleAll(!allFresh, false)}
+              onClick={() => props.onToggleAll(!allFresh, 'fresh')}
             >
               {allFresh && <Check size={14} aria-hidden />}
             </button>
@@ -326,7 +432,7 @@ export function ImportReview(props: {
                   type="button"
                   className={`check-box${allCopies ? ' checked' : ''}`}
                   aria-label={allCopies ? 'Desmarcar todas as cópias' : 'Marcar todas as cópias'}
-                  onClick={() => props.onToggleAll(!allCopies, true)}
+                  onClick={() => props.onToggleAll(!allCopies, 'copies')}
                 >
                   {allCopies && <Check size={14} aria-hidden />}
                 </button>
@@ -335,6 +441,54 @@ export function ImportReview(props: {
                 </span>
               </div>
               <ul className="review-list">{copies.map(renderRow)}</ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* As repetidas entre imagens também ficam recolhidas: é a mesma compra
+          lida duas vezes (o cupom e a linha da fatura, ou dois prints que se
+          sobrepõem), e marcar uma delas a lançaria em dobro. */}
+      {repeats.length > 0 && (
+        <section className={`plan-collapse review-copies${showRepeats ? ' open' : ''}`}>
+          <button
+            type="button"
+            className="plan-collapse-head"
+            aria-expanded={showRepeats}
+            aria-controls="review-repeats"
+            onClick={() => setShowRepeats((v) => !v)}
+          >
+            <span className="plan-collapse-title">
+              Repetidas entre imagens <span className="muted">({repeats.length})</span>
+            </span>
+            <span className="plan-collapse-summary">
+              {repeatsIncluded === 0
+                ? 'não entram'
+                : `${repeatsIncluded} ${repeatsIncluded === 1 ? 'marcada' : 'marcadas'} para importar`}
+            </span>
+            <ChevronDown size={16} className="plan-collapse-chevron" aria-hidden />
+          </button>
+          {showRepeats && (
+            <div id="review-repeats" className="plan-collapse-body">
+              <p className="card-hint">
+                O mesmo gasto aparece em mais de uma imagem (mesmo valor e data próxima, como o
+                comprovante e a linha da fatura, ou dois prints que se sobrepõem). Fica só uma vez,
+                na imagem indicada. Marque se for mesmo outra compra.
+              </p>
+              <div className="bulk-bar">
+                <button
+                  type="button"
+                  className={`check-box${allRepeats ? ' checked' : ''}`}
+                  aria-label={allRepeats ? 'Desmarcar todas as repetidas' : 'Marcar todas as repetidas'}
+                  onClick={() => props.onToggleAll(!allRepeats, 'repeats')}
+                >
+                  {allRepeats && <Check size={14} aria-hidden />}
+                </button>
+                <span className="muted small">
+                  {repeatsIncluded} de {repeats.length} marcadas
+                </span>
+              </div>
+              <ul className="review-list">{repeats.map(renderRow)}</ul>
             </div>
           )}
         </section>
@@ -353,6 +507,7 @@ export function ImportReview(props: {
         </div>
       )}
 
+      {missingValue && <p className="form-error">Informe o valor de todas as compras marcadas.</p>}
       {props.error && <p className="form-error">{props.error}</p>}
 
       <div className="import-actions">
@@ -360,7 +515,12 @@ export function ImportReview(props: {
           {rows.length === 0 ? 'Fechar' : 'Cancelar'}
         </button>
         {rows.length > 0 && (
-          <button type="button" className="btn primary" onClick={props.onConfirm} disabled={busy}>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={props.onConfirm}
+            disabled={busy || missingValue}
+          >
             {busy
               ? 'Importando…'
               : included === 0
