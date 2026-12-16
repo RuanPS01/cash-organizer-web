@@ -52,6 +52,7 @@ flowchart TD
 | Compra parcelada vira gasto fixo parcelado | "Parcela 2/3" entra como fixo com parcela 2 de 3, na origem da fatura | O parcelamento que já existe no app avança na virada e sai sozinho no fim: as próximas parcelas aparecem nos meses seguintes sem nova importação |
 | Registro de importação por compra | `importedItems`, um documento por compra revisada, com id igual ao hash da chave | A importação só cria o que não entrou, mesmo que o lançamento esteja em outro mês ou que a fatura repita dias da anterior |
 | Compra desmarcada também vai para o registro | Como `skipped` | Desmarcar é decidir que ela não entra; voltar a perguntar a cada importação seria ruído |
+| Registro de compra importada confere se o lançamento existe | Lançamento excluído ou fixo removido faz a compra voltar como nova | O registro diz o que já passou pela revisão, mas o que conta para "já no app" é o que está no app: depois de apagar os gastos do mês, a importação tem que trazer tudo de novo |
 | Leitura direta antes da IA | Formatos conhecidos são lidos por código, sem IA; a IA só sugere categoria e descrição | A importação pura funciona sem chave, sem custo e offline; a IA melhora a organização, mas nunca é condição |
 | Agnóstico de provedor | Claude, OpenAI, Gemini e Ollama atrás de `runCompletion` | Trocar de provedor (ou de custo) não toca na funcionalidade |
 | Fila de modelos com reserva | Até 6 modelos; o que falha vai para a quarentena em memória | Um modelo no limite de uso não pode travar a importação |
@@ -131,9 +132,27 @@ O id do documento no registro é o SHA-256 da chave. A busca no registro usa
 
 ### O que some da revisão
 
-Compra com registro aparece só na contagem "já no app". A parcelada deixa de
-bloquear depois do último mês dela (`until`, o mês em aberto mais as parcelas
-que faltavam), para uma compra nova idêntica poder entrar depois.
+Compra com registro aparece só na contagem "já no app", com duas exceções:
+
+- a parcelada deixa de bloquear depois do último mês dela (`until`, o mês em
+  aberto mais as parcelas que faltavam), para uma compra nova idêntica poder
+  entrar depois;
+- a importada (`expense` ou `fixed`) deixa de bloquear quando o que ela criou
+  não existe mais: o lançamento foi excluído (no histórico ou pela limpeza
+  dos gastos variáveis do mês, em Gerenciar) ou o gasto fixo foi removido. Ela
+  volta como compra nova, marcada, e a gravação sobrescreve o registro. Sem
+  isso, apagar os lançamentos do mês e importar de novo dizia que tudo já
+  estava no app, com o mês vazio (`stillInApp` em `importExisting.ts`).
+
+A conferência usa as mesmas leituras da busca de cópias (o mês em aberto pela
+assinatura da tela, os dois anteriores e o cadastro de gastos fixos) e lê por
+id só os lançamentos de meses mais antigos citados pelo registro. Leitura que
+falha ou que vem só do cache do aparelho não prova que o lançamento sumiu:
+nesse caso o registro vale como antes.
+
+A compra ignorada (`skipped`) continua escondida, porque foi o usuário que a
+desmarcou. A limpeza dos gastos variáveis do mês apaga as ignoradas à vista
+do mês, para a importação seguinte começar do zero.
 
 ### Sugestão de categoria sem IA
 

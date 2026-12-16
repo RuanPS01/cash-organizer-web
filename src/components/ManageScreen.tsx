@@ -18,6 +18,7 @@ import { setExtraIncome } from '../services/months';
 import { formatBRL } from '../utils/money';
 import { writeErrorMessage } from '../utils/errors';
 import { EditableMoney, EditableText, MoneyInput, ConfirmModal } from './shared';
+import { ClearMonthExpenses } from './ClearMonthExpenses';
 import { ManageOrigins } from './ManageOrigins';
 import { OriginIcon } from './OriginIcon';
 import { PlanBadge } from './PlanBadge';
@@ -544,6 +545,13 @@ export function ManageScreen(props: {
         compartmentId={compartmentId}
         currentMonth={currentMonth}
         origins={origins}
+      />
+
+      <ClearMonthExpenses
+        compartmentId={compartmentId}
+        currentMonth={currentMonth}
+        monthOpen={monthOpen}
+        expenses={monthData.expenses}
       />
 
       {fixedModal !== 'closed' && (

@@ -48,6 +48,14 @@ export function expensesCol(compartmentId: string, ym: string) {
   return collection(db, 'compartments', compartmentId, 'months', ym, 'expenses');
 }
 
+/**
+ * Registro de importação: um documento por compra já revisada, com id igual
+ * ao hash da chave da compra (ver services/imports.ts).
+ */
+export function importedItemsCol(compartmentId: string) {
+  return collection(db, 'compartments', compartmentId, 'importedItems');
+}
+
 async function fetchActive<T>(compartmentId: string, colName: string): Promise<(T & { id: string })[]> {
   const snap = await getDocs(collection(db, 'compartments', compartmentId, colName));
   return snap.docs

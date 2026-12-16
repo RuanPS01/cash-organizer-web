@@ -67,6 +67,7 @@ src/
     AiModelChain.tsx        editor da fila de modelos de IA
     MonthScreen.tsx         mês corrente: pagamento e estatísticas (com as subabas)
     ManageScreen.tsx        renda mensal, cadastro de fixos e categorias
+    ClearMonthExpenses.tsx  limpeza dos gastos variáveis do mês (Gerenciar), com dupla confirmação
     StatsView.tsx           subtela de estatísticas usada pelo MonthScreen
     AiAnalysisView.tsx      subaba Análise de IA: indicadores, texto da IA e gráficos
     AnalysisChart.tsx       desenho dos gráficos da análise (barras, rosca, segmentos, colunas, linhas) e tabela
@@ -96,6 +97,7 @@ src/
     origins.ts              cadastro de origens e a linha de origem do mês
     plans.ts                planejamentos e o gasto fixo de planejamento
     imports.ts              rascunho da revisão e gravação dos gastos importados
+    importExisting.ts       o que já está no app para a importação: cópias e conferência do registro
     ai.ts                   configuração de IA e a organização dos gastos
     aiImages.ts             leitura de gastos por imagem e repetidos entre imagens
     aiProviders.ts          provedores de IA (texto e imagem), fila de modelos e quarentena
