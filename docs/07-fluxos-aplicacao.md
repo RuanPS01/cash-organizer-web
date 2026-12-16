@@ -139,6 +139,12 @@ flowchart TD
    desmarcada não entra e não volta nas próximas importações. Reimportar a
    mesma fatura (ou a seguinte, que repete parcelas) não cria nada repetido:
    a próxima parcela de uma compra que já virou gasto fixo nem aparece.
+7. **Depois de apagar.** "Já no app" quer dizer que o lançamento (ou o gasto
+   fixo) da compra ainda existe. Excluir o lançamento no histórico, limpar os
+   gastos variáveis do mês em Gerenciar (seção 7.4) ou remover o gasto fixo
+   faz a compra voltar como nova, marcada, na importação seguinte. A limpeza
+   do mês também traz de volta as compras à vista desmarcadas em importações
+   do mês, para a importação recomeçar do zero.
 
 Detalhes técnicos em [11-importacao-e-ia.md](11-importacao-e-ia.md).
 
@@ -230,7 +236,8 @@ excluir saem das linhas, porque ali o toque é para marcar.
 Na subaba de fixos, valor e descrição da linha do mês continuam editáveis no
 lugar: ali o cadastro é que manda, e a edição completa dele fica na tela
 Gerenciar. A remoção passa por confirmação nas duas subabas. Excluir um
-lançamento variável apaga o documento; remover um gasto fixo usa o mesmo caminho
+lançamento variável apaga o documento (se ele veio de uma importação, a compra
+volta como nova na importação seguinte); remover um gasto fixo usa o mesmo caminho
 da tela Gerenciar (sai do mês em aberto e dos próximos meses), porque apagar só a
 linha do mês faria o gasto voltar na próxima reconciliação. Meses fechados não
 são alterados, e a edição só é liberada com o mês em aberto.
@@ -288,6 +295,32 @@ Remoção é sempre desativação (`active: false`), com efeito no mês em abert
   lançamentos, ela fica até o mês virar, para não sumir com valores já gastos.
 
 Meses fechados nunca são alterados por mudança de cadastro.
+
+Limpar gastos variáveis do mês: última seção da tela, com a quantidade e o
+total de lançamentos do mês e o botão "Limpar gastos do mês" (desligado sem
+lançamentos ou com o mês corrente fechado). É para recomeçar o mês, por
+exemplo antes de importar de novo as faturas ou as imagens. A confirmação é
+dupla:
+
+```mermaid
+flowchart TD
+  A["Limpar gastos do mês"] --> B["1º modal: quantidade, mês e total que saem"]
+  B -- "Continuar" --> C["2º modal: digitar APAGAR"]
+  C -- "palavra certa" --> D["Apagar N lançamentos"]
+  D --> E["Lançamentos do mês e compras ignoradas à vista do mês apagados"]
+  B -- "Cancelar" --> F["Nada muda"]
+  C -- "Cancelar" --> F
+```
+
+O botão final só liga depois que a palavra é digitada (sem caixa e sem
+espaços nas pontas). Saem todos os lançamentos variáveis do mês em aberto,
+digitados à mão e importados (`clearVariableExpenses`, em lotes de até 400), e
+os registros de compra à vista ignorada nas importações do mês, para a
+próxima importação mostrar de novo o que tinha sido desmarcado. Gastos fixos
+(inclusive os parcelados importados), categorias, origens, planejamentos e
+meses fechados não mudam. O resultado aparece no card ("N lançamentos
+apagados"), e a importação seguinte traz como novas as compras que estavam no
+mês (seção 7.3.1, passo 7).
 
 ## 7.5 Aba Pagamento
 

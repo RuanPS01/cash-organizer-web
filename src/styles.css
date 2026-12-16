@@ -87,6 +87,7 @@
   --danger-deep: #c74a2a;
   --danger-bar: linear-gradient(90deg, #6d2413, #c74a2a 45%, #e2603f);
   --danger-line: rgba(226, 96, 63, 0.5);
+  --danger-glow: 0 0 16px rgba(226, 96, 63, 0.3);
 
   /* Tons do glifo de origem: única exceção ao ouro na identidade, restrita ao
      ícone (nunca à moldura nem ao preenchimento), para diferenciar cartões e
@@ -359,7 +360,20 @@ td.num,
 }
 
 .btn.icon.danger:hover:not(:disabled) {
-  box-shadow: 0 0 16px rgba(226, 96, 63, 0.3);
+  box-shadow: var(--danger-glow);
+}
+
+/* Ação destrutiva com texto ("Limpar gastos do mês" e o botão final do modal
+   de confirmação dela): moldura e texto no vermelho de perigo, sobre o mesmo
+   tom escuro do aviso de erro. Desligado, cai no estado comum do .btn. */
+.btn.danger:not(.icon):not(:disabled) {
+  --frame-edge: var(--danger-line);
+  --frame-fill: var(--danger-tint);
+  color: var(--danger);
+}
+
+.btn.danger:not(.icon):hover:not(:disabled) {
+  box-shadow: var(--danger-glow);
 }
 
 /* Botão de texto discreto (ex.: "tornar padrão") */
@@ -518,6 +532,15 @@ select option:checked { color: var(--gold-soft); }
   font-weight: 700;
   letter-spacing: 0.08em;
   margin: 0.4rem 0 0;
+}
+
+/* Resultado da limpeza do mês (Gerenciar): frase longa, então fica alinhada
+   com o texto do card em vez de centralizada e espaçada. */
+.flash.clear-flash {
+  text-align: left;
+  font-weight: 600;
+  letter-spacing: normal;
+  margin: 0 0 0.9rem;
 }
 
 /* --------------------------------------------------------------------------

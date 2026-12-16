@@ -239,7 +239,8 @@ planejamento aparece na lista sem lápis, sem remoção e com o valor só para
 leitura, com a nota "Gerenciado na aba Planejamento": ele espelha o plano, e
 qualquer mudança passa por lá. A quarta seção, de
 origens do gasto (com o gasto ideal do mês de cada uma), é delegada ao
-`ManageOrigins`.
+`ManageOrigins`, e a última, de limpeza dos gastos variáveis do mês, ao
+`ClearMonthExpenses`.
 
 ### `PlanningScreen` (aba Planejamento)
 
@@ -354,7 +355,7 @@ gasto parcelado.
 
 | Componente | Assinatura resumida | Quando usar |
 |---|---|---|
-| `ConfirmModal` | `{ title, children, confirmLabel, cancelLabel?, busy?, onConfirm, onCancel }` | qualquer confirmação ou formulário em modal. É a base do `FixedExpenseModal` |
+| `ConfirmModal` | `{ title, children, confirmLabel, cancelLabel?, busy?, danger?, confirmDisabled?, onConfirm, onCancel }` | qualquer confirmação ou formulário em modal. É a base do `FixedExpenseModal`. `danger` troca o botão de confirmar pelo `.btn.danger` (ação destrutiva); `confirmDisabled` o mantém desligado, como na segunda confirmação da limpeza do mês, até a palavra ser digitada |
 | `MoneyInput` | `{ valueCents, onChange, placeholder?, big?, autoFocus?, id? }` | entrada de valor em centavos, sempre formatada enquanto digita |
 | `EditableMoney` | `{ valueCents, onSave, disabled?, muted? }` | valor que vira input ao toque e salva no blur ou Enter |
 | `EditableText` | `{ value, onSave, disabled?, placeholder?, allowEmpty? }` | texto que vira input ao toque; vazio cancela, a menos que `allowEmpty` (usado na descrição do lançamento, que pode ser apagada). `placeholder` é o texto exibido quando o valor está vazio |
@@ -481,6 +482,18 @@ quando a semana muda.
 Saiu do `ExpenseHistory` para arquivo próprio quando o histórico passou de 790
 linhas (ver [10-manutencao-e-granularidade.md](10-manutencao-e-granularidade.md),
 seção 10.2).
+
+### `components/ClearMonthExpenses.tsx`
+
+`props: { compartmentId, currentMonth, monthOpen, expenses }`
+
+Seção "Limpar gastos variáveis do mês" da tela Gerenciar: quantidade e total
+dos lançamentos do mês, o botão "Limpar gastos do mês" (`.btn.danger`,
+desligado sem lançamentos ou com o mês fechado) e a confirmação dupla, em dois
+`ConfirmModal` irmãos do card. O primeiro mostra o que sai (quantidade, mês e
+total) e o segundo só libera "Apagar N lançamentos" depois que `APAGAR` é
+digitado. Chama `clearVariableExpenses` e mostra o resultado no card
+(`.flash.clear-flash`); erro de gravação fica no segundo modal.
 
 ### `components/ManageOrigins.tsx`
 
@@ -637,7 +650,9 @@ restauração) e `compartmentSecret` (a chave, ou null).
 ### `services/months.ts`
 
 `monthRef`, `fixedEntriesCol`, `categoryEntriesCol`, `originEntriesCol`,
-`expensesCol`, `isMonthOpen`, `fixedEntryAmount` (quanto a linha de gasto fixo
+`expensesCol`, `importedItemsCol` (registro de importação; mora aqui, com as
+outras coleções, para `expenses.ts` e `imports.ts` usarem sem import
+circular), `isMonthOpen`, `fixedEntryAmount` (quanto a linha de gasto fixo
 tira do mês: no de planejamento, "Sem gasto" é zero e o pago parcial é o
 `paidAmount`), `planRecordOf` (o planejado e o guardado do mês, a partir da
 linha do gasto fixo de planejamento), `projectPlanForMonth` (a projeção do
@@ -668,7 +683,10 @@ mês. O `OriginInput` leva nome, ícone, cor e `idealAmount`.
 Lançamentos: `addVariableExpense` (aceita `originId` e `originName`, e grava o
 `addedAt` do cadastro), `updateVariableExpense` (valor, descrição,
 classificação, data e semana; não toca no `addedAt`), `updateVariableExpenses` (mesma classificação em
-vários lançamentos, em `writeBatch` de até 400 por vez), `deleteVariableExpense`.
+vários lançamentos, em `writeBatch` de até 400 por vez), `deleteVariableExpense`,
+`clearVariableExpenses` (apaga todos os lançamentos do mês em aberto e os
+registros de compra à vista ignorada nas importações do mês, em lotes de até
+400; devolve `ClearMonthResult` com as duas contagens).
 Gastos fixos: `addFixedExpense` (devolve o id) e `saveFixedExpense` (gravam o
 cadastro completo, origem inclusive, e refletem na linha do mês em aberto),
 `updateFixedExpense`, `removeFixedExpense`. O `planId` do `FixedExpenseInput` é
@@ -702,8 +720,9 @@ gravam.
 
 ### `services/imports.ts`
 
-`importedItemsCol`, `prepareImport` (rascunho da revisão: tira o que já está no
-registro, sugere categoria pelo histórico e pela categoria do banco, e marca
+`prepareImport` (rascunho da revisão: tira o que já está no
+registro e ainda existe no app, já que a compra importada cujo lançamento foi
+excluído, ou cujo gasto fixo foi removido, volta como nova; sugere categoria pelo histórico e pela categoria do banco, e marca
 como cópia, desmarcada, a compra com a mesma data e o mesmo valor de um
 lançamento dos últimos três meses do app ou com o mesmo valor e parcelas de um
 gasto fixo parcelado; na leitura por imagem recebe também os repetidos entre
@@ -712,6 +731,16 @@ lançamentos, fixos parcelados, categorias novas e o registro de cada compra,
 no mesmo lote, com a origem própria da linha quando ela existe; a repetida
 entre imagens desmarcada não vai para o registro). Tipos `DraftRow`,
 `CopyMatch`, `ImportDraft`, `SuggestionSource` e `CommitResult`.
+
+### `services/importExisting.ts`
+
+O que já está no app, usado só pelo `prepareImport`: `existingPools` (lê o mês
+anterior e o retrasado e o cadastro de gastos fixos, e devolve as filas de
+cópia, `CopyPool`, mais os ids que ainda existem, `LiveIds`), `copyKey` (data e
+valor, ou valor e parcelas), `completeLive` (lê por id os lançamentos de meses
+mais antigos que o registro cita), `stillInApp` (o registro de compra
+importada só vale enquanto o lançamento, ou o gasto fixo ativo, existe; o de
+compra ignorada vale sempre) e `IN_LIMIT` (30, o teto do filtro `in`).
 
 ### `services/aiImages.ts`
 

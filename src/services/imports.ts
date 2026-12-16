@@ -41,20 +41,16 @@ import {
 } from '../utils/statement';
 import type { ParsedStatement, StatementFormat, StatementItem } from '../utils/statement';
 import { addCategory } from './expenses';
-import { expensesCol, fixedEntriesCol, isMonthOpen } from './months';
+import { completeLive, copyKey, existingPools, IN_LIMIT, stillInApp } from './importExisting';
+import { expensesCol, fixedEntriesCol, importedItemsCol, isMonthOpen } from './months';
 import { MONTH_WEEKS } from '../types';
 import type {
   Category,
   EntryStatus,
-  FixedExpense,
   ImportedItem,
   ImportedKind,
   VariableExpense,
 } from '../types';
-
-export function importedItemsCol(compartmentId: string) {
-  return collection(db, 'compartments', compartmentId, 'importedItems');
-}
 
 /** De onde veio a categoria sugerida, para a revisão mostrar. */
 export type SuggestionSource = 'history' | 'bank' | 'ai' | 'default';
@@ -132,8 +128,6 @@ interface Learned {
 // Lidas do registro para aprender "estabelecimento: categoria". O bastante
 // para cobrir alguns meses de faturas sem pesar na abertura da revisão.
 const HISTORY_LIMIT = 400;
-// O Firestore aceita até 30 valores no filtro `in`.
-const IN_LIMIT = 30;
 
 async function fetchRegistry(
   compartmentId: string,
@@ -214,80 +208,12 @@ function matchBankCategory(bank: string | null, categories: Category[]): Categor
   return null;
 }
 
-// Meses do app lidos para achar cópias: o mês em aberto e os dois anteriores.
-// A fatura cobre de um a dois meses de compras, e o mês do app é a referência
-// da fatura, não o calendário: três meses cobrem a data de qualquer compra da
-// fatura que ainda pode estar no app.
-const COPY_MONTHS = 3;
-
-/**
- * Fila de "já existe" por chave: cada lançamento existente só cobre uma
- * compra do arquivo. Duas compras de R$ 4,00 no mesmo dia na fatura, com uma
- * só no app, dão uma cópia e uma compra nova.
- */
-class CopyPool {
-  private readonly map = new Map<string, CopyMatch[]>();
-  add(key: string, match: CopyMatch) {
-    const list = this.map.get(key);
-    if (list) list.push(match);
-    else this.map.set(key, [match]);
-  }
-  take(key: string): CopyMatch | null {
-    return this.map.get(key)?.shift() ?? null;
-  }
-}
-
-/**
- * O que já está no app para comparar com a fatura: os lançamentos variáveis
- * dos últimos meses (digitados à mão ou importados), por data e valor, e os
- * gastos fixos parcelados ativos, por valor e total de parcelas. O mês em
- * aberto vem da assinatura da tela, que já tem o que acabou de ser gravado.
- */
-async function existingPools(
-  compartmentId: string,
-  currentMonth: string,
-  monthExpenses: VariableExpense[],
-): Promise<{ expenses: CopyPool; fixed: CopyPool }> {
-  const older = Array.from({ length: COPY_MONTHS - 1 }, (_, i) => addMonthsKey(currentMonth, -(i + 1)));
-  // Leituras de apoio: falhando, a revisão abre sem a detecção de cópias, que
-  // é ajuda e não condição para importar.
-  const [olderSnaps, fixedSnap] = await Promise.all([
-    Promise.all(older.map((ym) => getDocs(expensesCol(compartmentId, ym)).catch(() => null))),
-    getDocs(collection(db, 'compartments', compartmentId, 'fixedExpenses')).catch(() => null),
-  ]);
-  const expenses = new CopyPool();
-  const all = [
-    ...monthExpenses,
-    ...olderSnaps.flatMap((snap) => (snap?.docs ?? []).map((d) => d.data() as Omit<VariableExpense, 'id'>)),
-  ];
-  for (const e of all) {
-    const date = dayKey(new Date(e.createdAt));
-    expenses.add(`${date}|${e.amount}`, {
-      kind: 'expense',
-      description: e.description || e.categoryName,
-      date,
-    });
-  }
-  const fixed = new CopyPool();
-  for (const d of fixedSnap?.docs ?? []) {
-    const f = d.data() as Omit<FixedExpense, 'id'>;
-    if (f.active === false || !f.installmentTotal) continue;
-    fixed.add(`${f.amount}|${f.installmentTotal}`, { kind: 'fixed', description: f.name, date: null });
-  }
-  return { expenses, fixed };
-}
-
-/** Chave de comparação com o que já existe: data e valor, ou valor e parcelas. */
-function copyKey(item: StatementItem): { pool: 'expenses' | 'fixed'; key: string } {
-  return item.installment
-    ? { pool: 'fixed', key: `${item.amount}|${item.installment.total}` }
-    : { pool: 'expenses', key: `${item.date}|${item.amount}` };
-}
-
 /**
  * Monta o rascunho da revisão. Compra que já passou por uma importação (ou foi
  * ignorada) não aparece; a parcelada deixa de bloquear depois do último mês
- * dela, para uma compra nova idêntica poder entrar.
+ * dela, para uma compra nova idêntica poder entrar. A importada também deixa
+ * de bloquear quando o lançamento (ou o gasto fixo) que ela criou não existe
+ * mais (`stillInApp`); a próxima gravação sobrescreve o registro dela.
  *
  * Compra com a mesma data e o mesmo valor de um lançamento que já está no app
  * (na parcelada, o mesmo valor e o mesmo total de parcelas de um gasto fixo)
@@ -325,10 +251,13 @@ export async function prepareImport(
     existingPools(compartmentId, currentMonth, ctx.monthExpenses),
   ]);
 
+  await completeLive(compartmentId, pools.live, [...registry.values()]);
+
   const defaultCategory = ctx.categories.find((c) => c.isDefault) ?? ctx.categories[0] ?? null;
   const known = statement.items.map((_, i) => {
     const prev = registry.get(docIds[i]);
-    return prev && (prev.until === null || prev.until >= currentMonth) ? prev : null;
+    if (!prev || (prev.until !== null && prev.until < currentMonth)) return null;
+    return stillInApp(prev, pools.live) ? prev : null;
   });
   // Primeiro, as compras que o registro já reconhece tiram da fila o
   // lançamento delas: sem isso, a segunda compra idêntica do mesmo dia seria

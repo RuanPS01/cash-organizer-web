@@ -17,10 +17,11 @@ import {
   categoryEntriesCol,
   expensesCol,
   fixedEntriesCol,
+  importedItemsCol,
   isMonthOpen,
   originEntriesCol,
 } from './months';
-import type { Category, EntryStatus, OriginEntry } from '../types';
+import type { Category, EntryStatus, ImportedItem, OriginEntry } from '../types';
 
 // ---------------------------------------------------------------------------
 // Lançamentos variáveis
@@ -142,6 +143,48 @@ export async function deleteVariableExpense(
   expenseId: string,
 ): Promise<void> {
   await deleteDoc(doc(expensesCol(compartmentId, ym), expenseId));
+}
+
+/** O que a limpeza do mês apagou. */
+export interface ClearMonthResult {
+  /** Lançamentos variáveis apagados. */
+  expenses: number;
+  /** Compras à vista ignoradas em importações do mês que voltam a aparecer. */
+  skipped: number;
+}
+
+/**
+ * Apaga todos os lançamentos variáveis do mês em aberto (digitados à mão e
+ * importados), para recomeçar o mês, por exemplo antes de importar de novo as
+ * faturas ou as imagens. Leva junto as compras à vista que as importações do
+ * mês registraram como ignoradas: na maioria eram cópias dos lançamentos que
+ * saem agora, e sem isso a próxima importação continuaria escondendo essas
+ * compras como "já no app". O registro das compras importadas fica: ele guarda
+ * o histórico de categorias por estabelecimento, e a importação já confere se
+ * o lançamento dele existe (ver `prepareImport`). Gastos fixos, inclusive os
+ * parcelados importados, não mudam.
+ */
+export async function clearVariableExpenses(compartmentId: string, ym: string): Promise<ClearMonthResult> {
+  if (!(await isMonthOpen(compartmentId, ym))) {
+    throw new Error('O mês não está aberto. Só os gastos do mês corrente em aberto podem ser limpos.');
+  }
+  const [expensesSnap, registrySnap] = await Promise.all([
+    getDocs(expensesCol(compartmentId, ym)),
+    getDocs(query(importedItemsCol(compartmentId), where('ym', '==', ym))),
+  ]);
+  const skipped = registrySnap.docs.filter((d) => {
+    const r = d.data() as Pick<ImportedItem, 'kind' | 'until'>;
+    return r.kind === 'skipped' && r.until === null;
+  });
+  // Em lotes, pelo limite do Firestore. Se a rede cair no meio, parte do mês
+  // fica limpa; limpar de novo termina o serviço, porque tudo é relido aqui.
+  const refs = [...expensesSnap.docs.map((d) => d.ref), ...skipped.map((d) => d.ref)];
+  for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + BATCH_LIMIT)) batch.delete(ref);
+    await batch.commit();
+  }
+  return { expenses: expensesSnap.size, skipped: skipped.length };
 }
 
 // ---------------------------------------------------------------------------

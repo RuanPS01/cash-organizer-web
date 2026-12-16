@@ -2,27 +2,26 @@
 
 ## 10.1 Tamanho atual dos arquivos
 
-Referência de dezembro de 2026, depois da semana por data na importação, da
-ordem de cadastro no histórico, da renda extra e da rosca e das colunas da
-Análise de IA (linhas):
+Referência de dezembro de 2026, depois da limpeza dos gastos variáveis do mês
+e da conferência do registro de importação (linhas):
 
 | Arquivo | Linhas |
 |---|---|
-| `styles.css` | 4161 |
+| `styles.css` | 4184 |
 | `components/MonthScreen.tsx` | 735 |
-| `services/months.ts` | 717 |
+| `services/months.ts` | 725 |
 | `components/ExpenseHistory.tsx` | 703 |
 | `components/StatementImport.tsx` | 668 |
 | `services/aiAnalysis.ts` | 632 |
 | `services/aiProviders.ts` | 619 |
-| `services/imports.ts` | 604 |
-| `components/ManageScreen.tsx` | 583 |
+| `components/ManageScreen.tsx` | 591 |
 | `components/PlanView.tsx` | 568 |
 | `components/ImportReview.tsx` | 537 |
+| `services/imports.ts` | 533 |
 | `types.ts` | 526 |
+| `services/expenses.ts` | 520 |
 | `components/AnalysisChart.tsx` | 511 |
 | `services/insights.ts` | 486 |
-| `services/expenses.ts` | 477 |
 | `components/analysisSpecs.ts` | 456 |
 | `components/PlanForm.tsx` | 427 |
 | `utils/projection.ts` | 398 |
@@ -33,7 +32,7 @@ Análise de IA (linhas):
 | `components/ManageOrigins.tsx` | 320 |
 | `components/AddStatsCard.tsx` | 315 |
 | `components/AddExpenseScreen.tsx` | 310 |
-| `components/shared.tsx` | 281 |
+| `components/shared.tsx` | 289 |
 | `components/AiModelChain.tsx` | 275 |
 | `hooks/useMonthData.ts` | 271 |
 | `components/AiSettingsScreen.tsx` | 270 |
@@ -44,6 +43,8 @@ Análise de IA (linhas):
 | `utils/csv.ts` | 194 |
 | `components/PlanChart.tsx` | 194 |
 | `services/origins.ts` | 183 |
+| `components/ClearMonthExpenses.tsx` | 164 |
+| `services/importExisting.ts` | 161 |
 | `components/AnalysisChartGrid.tsx` | 122 |
 
 O projeto inteiro tem cerca de 20 mil linhas, das quais perto de 3,9 mil
@@ -55,9 +56,14 @@ A importação nasceu dividida pelo critério da seção 10.2: a leitura do arqu
 navegador; o serviço separa o banco (`imports.ts`) da IA (`ai.ts`, a
 funcionalidade, e `aiProviders.ts`, os provedores); e a tela separa o card de importação, a revisão, a tela de
 IA e o editor da fila. `services/imports.ts` passou de 500 linhas com a busca
-de cópias (`CopyPool`, `existingPools` e `copyKey`); se crescer de novo, ela é
-a primeira candidata a sair para um módulo próprio, porque só o
-`prepareImport` a usa. `aiProviders.ts` passou de 500 linhas, mas é um bloco
+de cópias (`CopyPool`, `existingPools` e `copyKey`) e de 650 com a conferência
+do registro (se o lançamento da compra importada ainda existe). Foi o ponto de
+corte previsto: as duas saíram para `services/importExisting.ts`, que só o
+`prepareImport` usa, e o `imports.ts` voltou para pouco mais de 500 linhas. A
+limpeza dos gastos variáveis do mês nasceu fora da tela Gerenciar
+(`ClearMonthExpenses`), pelo mesmo critério do `ManageOrigins`: é uma seção
+com estado próprio (os dois passos da confirmação) e a tela já estava perto de
+600 linhas. `aiProviders.ts` passou de 500 linhas, mas é um bloco
 só (quatro adaptadores, a fila e a lista de modelos que dependem uns dos
 outros); se crescer, o primeiro candidato a sair é a lista de modelos ao vivo.
 
